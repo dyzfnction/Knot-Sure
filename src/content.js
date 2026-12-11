@@ -170,7 +170,7 @@ export const CHAPTERS = [
         ],
       },
       {
-        app: 'shorts',
+        app: 'video', // (le téléphone reste sur le tuto)
         text: 'En 2020, Harry Styles porte un cardigan patchwork de JW Anderson. Des milliers de fans le refont eux-mêmes au crochet et partagent leur version sur les réseaux. La marque finit par offrir le patron et un tuto, puis le Victoria and Albert Museum fait entrer le cardigan dans ses collections. L’année suivante, aux JO de Tokyo, le plongeur Tom Daley tricote et crochète dans les tribunes.',
         stat: 'Dans la semaine qui suit, les recherches de mailles au crochet bondissent de 89 % sur Lyst.',
         note: 'Le luxe suit : Chloé, Bottega Veneta, JW Anderson et Marni intègrent le crochet à leurs collections.',
@@ -182,7 +182,7 @@ export const CHAPTERS = [
         ],
       },
       {
-        app: 'tags',
+        app: 'video',
         text: 'Cette vague s’appuie aussi sur des esthétiques nées sur Internet. Le cottagecore idéalise la vie lente, le craftcore célèbre tout ce qui est fait main, et le style whimsy mise sur des pièces colorées et fantaisistes. Sur TikTok, certains associent même le crochet à des univers gothiques ou sorcières, jusqu’au « whimsigoth ». Selon Mintel, les crafteurs américains sont surtout des femmes de la génération Z et des millennials, qui trouvent leurs idées sur les réseaux. Certaines revendiquent même leur « Grandma Era ».',
         stat: 'Le crochet reste pourtant très féminin : dans l’étude Happy Hookers, 99,1 % des personnes interrogées sont des femmes.',
         note: 'Celles et ceux qui crochètent aujourd’hui ne ressemblent plus à l’image de la grand-mère avec sa pelote.',
@@ -316,4 +316,3 @@ export const ABOUT = {
 
 // La vidéo du téléphone (lecteur officiel YouTube, sans cookies, démarre sans le son)
 export const TUTO = { id: 'qpYAyn68Zjg', title: 'Guide - Débuter le crochet (pour les nuls)', author: 'Soulmate_crochet', url: 'https://www.youtube.com/watch?v=qpYAyn68Zjg' }
-

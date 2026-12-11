@@ -7,7 +7,8 @@
 // Repère : le monde de main.js (sol en y = 0) ; P = la personne, S = son échelle (1 m ≈ 3,7 unités).
 import * as THREE from 'three'
 import { BENCH } from './objects.js'
-import { grannyTex, GRANNY_PALETTES, patchworkTex, woolTex, PAL } from './draw.js'
+import { GRANNY_PALETTES, granny, seeded, stitches } from './draw.js'
+import fleisherUrl from './assets/img/fleisher.jpg' // « Fleisher's Knitting & Crocheting Manual » (couverture d'époque)
 
 const M = 3.7 // un mètre de la référence, en unités de la scène
 const LM = 1.3 // un mètre du paysage (plus petit : des mailles fines, et tout reste dans le champ de la caméra)
@@ -93,10 +94,37 @@ function roundQuad(pts, r) {
   return new THREE.ShapeGeometry(s, 6)
 }
 
+// des affiches dessinées dans l'esprit de la couverture : bandeau vert d'eau, titre en lettres d'époque, une illustration au crochet
+function posterTex(kind) {
+  const W = 483, H = 670, cv = document.createElement('canvas'); cv.width = W; cv.height = H
+  const g = cv.getContext('2d')
+  g.fillStyle = '#f0e6cb'; g.fillRect(0, 0, W, H)
+  g.fillStyle = '#b8c99c'; g.fillRect(8, 8, W - 16, 112)
+  g.strokeStyle = '#7f9264'; g.lineWidth = 3; g.strokeRect(8, 8, W - 16, 112)
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  const T = [['Le Crochet', 'pour tous'], ['Mailles', '& Pelotes']][kind]
+  g.fillStyle = '#5b3a2a'; g.font = 'bold 50px Georgia, "Times New Roman", serif'; g.fillText(T[0], W / 2, 48)
+  g.fillStyle = '#b5452f'; g.font = 'italic bold 40px Georgia, "Times New Roman", serif'; g.fillText(T[1], W / 2, 94)
+  g.save(); g.beginPath(); g.rect(24, 140, W - 48, H - 164); g.clip()
+  g.fillStyle = kind ? '#dfe6d2' : '#d9e3ea'; g.fillRect(24, 140, W - 48, H - 164)
+  if (kind === 0) { // un plaid de granny squares, 3 × 4
+    const s = 130, x0 = (W - 3 * s) / 2, y0 = 170
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) { const i = r * 3 + c, pal = GRANNY_PALETTES[i % GRANNY_PALETTES.length]; g.save(); g.translate(x0 + c * s, y0 + r * s); granny(g, 0, 0, s, pal, seeded(i + 5)); g.restore() }
+  } else { // un grand carré, et des pelotes dans un panier
+    const s = 300; g.save(); g.translate((W - s) / 2, 170); granny(g, 0, 0, s, GRANNY_PALETTES[1 % GRANNY_PALETTES.length], seeded(21)); g.restore()
+    const cols = ['#e58f8f', '#f1c977', '#9fc79a', '#9fb0e0', '#c9a6d8']
+    cols.forEach((c, i) => { const x = 90 + i * 76, y = 560 + (i % 2) * 14; g.fillStyle = c; g.beginPath(); g.arc(x, y, 34, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,0,0,.22)'; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y, 22, 0.3, 2.6); g.stroke() })
+  }
+  g.restore()
+  g.strokeStyle = '#7f9264'; g.lineWidth = 3; g.strokeRect(24, 140, W - 48, H - 164)
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4
+  return t
+}
+
 export function buildRame({ P, S }) {
   const g = new THREE.Group()
   const wallZ = P.z + (BENCH.back - 0.16) * S // la paroi, juste derrière le dossier
-  const x0 = P.x + BENCH.x0 * S - 0.12, x1 = 60 // de la cloison (à gauche) jusque loin à droite
+  const x0 = -45, x1 = 60 // la paroi se prolonge loin des deux côtés (le wagon continue)
   const SILL = 0.92 * M + 0.9, WTOP = 1.95 * M + 0.9, WALLTOP = 2.05 * M + 0.9, CEIL = 2.45 * M + 0.9
   const BAY = 2.2 * M, WIN0 = 0.2 * M // une travée : une fenêtre, et un trumeau de WIN0 de chaque côté
   const add = (geo, col, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, flat(col)); m.position.set(x, y, z); m.rotation.y = ry; g.add(m); return m }
@@ -133,39 +161,18 @@ export function buildRame({ P, S }) {
   // un fond de ciel derrière tout (au cas où)
   add(new THREE.PlaneGeometry(400, 200), '#f1ddc4', 0, 60, wallZ - 66)
 
-  // les taches de soleil : une par fenêtre, sur le sol devant la banquette, en biais (le soleil vient de derrière la paroi)
-  const zA = P.z + (BENCH.front + 0.15) * S, zB = zA + 1.5 * M, slant = 0.3 * M
-  const sunMat = new THREE.MeshBasicMaterial({ color: C.sun }) // (elle écrit sa profondeur : le sol, transparent, ne la recouvre pas)
-  for (const [a, b] of wins) {
-    // (dessinée dans le plan (x, -z), puis couchée face vers le haut)
-    const m = new THREE.Mesh(roundQuad([[a, -zA], [a + slant, -zB], [b + slant, -zB], [b, -zA]], 0.35), sunMat)
-    m.rotation.x = -Math.PI / 2; m.position.y = -0.001; m.renderOrder = -1; g.add(m)
-  }
-
-  // pour que la rame ne soit pas vide : un porte-bagages au-dessus des fenêtres, chargé de sacs et de paquets
-  // au crochet (la seule couleur de la rame), et une petite affiche en granny square sur chaque trumeau
-  const rackY = WTOP + 0.18, rackD = 0.42 * M
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.06, rackD), flat(C.frame)); shelf.position.set((x0 + x1) / 2, rackY, wallZ + rackD / 2); g.add(shelf)
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.09, 0.09), flat(C.rail)); lip.position.set((x0 + x1) / 2, rackY + 0.05, wallZ + rackD); g.add(lip)
-  for (let x = x0 + 0.6; x < 40; x += BAY) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.07), flat(C.rail)); arm.position.set(x, rackY - 0.22, wallZ + rackD * 0.55); arm.rotation.x = -0.75; g.add(arm)
-  }
-  const texMat = (t) => new THREE.MeshBasicMaterial({ map: t })
-  const LUG = [
-    () => texMat(grannyTex(GRANNY_PALETTES[0], 3)), () => texMat(patchworkTex(3, 2, 4)), () => texMat(woolTex(PAL.moutarde, 5)),
-    () => texMat(grannyTex(GRANNY_PALETTES[2] || GRANNY_PALETTES[0], 7)), () => texMat(woolTex(PAL.olive, 8)), () => texMat(patchworkTex(2, 2, 9)),
+  // au mur : des affiches (comme la couverture d'un vieux manuel de tricot et de crochet), une par trumeau
+  const PW = 1.15, PH = PW * 670 / 483 // le format de la couverture
+  const POSTERS = [
+    () => { const t = new THREE.TextureLoader().load(fleisherUrl); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t },
+    () => posterTex(0), () => posterTex(1),
   ]
-  let li = 0
-  for (let x = x0 + 1.2; x < 30; x += 1.9 + ((li * 7) % 5) * 0.35) {
-    const w = 1.0 + ((li * 3) % 4) * 0.22, h = 0.55 + ((li * 5) % 3) * 0.2, d = rackD * 0.8
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), LUG[li % LUG.length]())
-    bag.position.set(x, rackY + 0.03 + h / 2, wallZ + rackD / 2); bag.rotation.y = ((li * 13) % 7 - 3) * 0.03; g.add(bag)
-    li++
-  }
-  for (let xa = x0 + BAY; xa < 40; xa += BAY) {
-    const pw = 0.3 * M, ph = 0.42 * M, py = (SILL + WTOP) / 2 + 0.1
-    rect(xa - pw / 2 - 0.05, xa + pw / 2 + 0.05, py - ph / 2 - 0.05, py + ph / 2 + 0.05, wallZ + 0.01, C.frame)
-    const poster = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), texMat(grannyTex(GRANNY_PALETTES[Math.abs(xa | 0) % GRANNY_PALETTES.length], 11 + Math.abs(xa | 0))))
+  const posterMats = POSTERS.map((f) => new THREE.MeshBasicMaterial({ map: f() }))
+  const posterGeo = new THREE.PlaneGeometry(PW, PH)
+  for (let xa = x0 + BAY, n = 0; xa < 40; xa += BAY, n++) {
+    const py = (SILL + WTOP) / 2
+    rect(xa - PW / 2 - 0.07, xa + PW / 2 + 0.07, py - PH / 2 - 0.07, py + PH / 2 + 0.07, wallZ + 0.01, C.frame)
+    const poster = new THREE.Mesh(posterGeo, posterMats[n % posterMats.length])
     poster.position.set(xa, py, wallZ + 0.02); g.add(poster)
   }
 

@@ -26,12 +26,22 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ------------------------------------------------------------ pop-up d'accueil, passer l'intro */
 .pop {
-  position: fixed; left: 50%; bottom: 13vh; transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
-  background: #fff; border: 1.5px solid var(--ink); border-radius: 18px; padding: 18px 26px 20px; text-align: center;
-  box-shadow: 0 14px 40px rgba(35, 27, 29, 0.1); transition: opacity 0.5s, transform 0.5s cubic-bezier(.2, 1.4, .4, 1);
+  position: fixed; left: 50%; bottom: 9vh; transform: translate(-50%, 16px); opacity: 0; pointer-events: none; text-align: center;
+  /* pas de boîte : juste l'écriture à la main et un bouton à coudre, sur le décor (sans halo autour du texte) */
+  font-family: var(--hand); transition: opacity 0.6s, transform 0.6s ease-out;
 }
 .pop.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-.pop p { margin: 0 0 14px; font-family: var(--serif); font-size: 1.35rem; }
+.pop p { margin: 0 0 6px; font-size: 1.5rem; font-weight: 600; }
+.pop small { display: block; margin-top: 2px; font-size: 0.85rem; color: var(--ink-2); }
+/* le bouton à coudre : il se balance doucement ; au clic, le fil le coud en croix */
+.start { display: block; margin: 0 auto; width: 84px; height: 84px; padding: 0; border: 0; background: none; border-radius: 50%; transition: transform 0.3s; animation: sway 3.2s ease-in-out infinite; filter: drop-shadow(0 6px 10px rgba(35, 27, 29, 0.12)); }
+.start svg { width: 100%; height: 100%; overflow: visible; }
+.start:hover { transform: rotate(-8deg) scale(1.08); animation-play-state: paused; }
+.start:hover .b-body, .start.sewn .b-body { fill: color-mix(in srgb, var(--acc) 45%, #fff); }
+.start.sewn { animation: none; transform: rotate(-8deg) scale(1.1); }
+.start.sewn .b-sew { animation: sew 0.4s ease-out both; }
+.start.sewn .b2 { animation-delay: 0.45s; }
+@keyframes sway { 50% { transform: rotate(5deg) translateY(-3px); } }
 .skip {
   position: fixed; right: 22px; bottom: 20px; background: none; border: 0; color: var(--ink-2); font-size: 0.85rem;
   text-decoration: underline; text-underline-offset: 3px; opacity: 0; pointer-events: none; transition: opacity 0.4s;
@@ -235,6 +245,12 @@ em { font-family: var(--hand); font-style: normal; font-weight: 400; }
 /* ------------------------------------------------------------ l'écran du téléphone (recollé sur la 3D par main.js) */
 .ov { position: fixed; left: 0; top: 0; transform-origin: 0 0; display: none; z-index: 2; }
 .ov-phone { width: 360px; height: 754px; border-radius: 34px; overflow: hidden; }
+.ov-phone.land { width: 754px; height: 360px; }
+.ov-phone.land .ph-top, .ov-phone.land .ph-bar { display: none; }
+.ov-phone.land .app[data-app='video'] { inset: 0; background: #000; }
+.ov-phone.land .app[data-app='video'] :is(.app-h, .vid-meta, .vid-list) { display: none; }
+.ov-phone.land .player { aspect-ratio: auto; width: 100%; height: 100%; }
+.ov-phone.land .notifs { top: 10px; }
 .ph { position: relative; width: 100%; height: 100%; background: #fbf9f8; font-family: var(--sans); font-size: 14px; color: var(--ink); overflow: hidden; }
 .ph-top { height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; font-size: 14px; position: relative; z-index: 3; }
 .ph-island { position: absolute; left: 50%; top: 10px; width: 96px; height: 26px; transform: translateX(-50%); background: #111; border-radius: 20px; }
@@ -265,8 +281,6 @@ em { font-family: var(--hand); font-style: normal; font-weight: 400; }
 .pin { margin: 0; }
 .pin img { display: block; width: 100%; height: var(--h); object-fit: cover; border-radius: 14px; }
 .pin figcaption { font-size: 11px; padding: 4px 4px 0; color: var(--ink-2); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 12px; }
-.chips i { font-style: normal; font-size: 12px; padding: 5px 10px; border-radius: 999px; background: #efe8f6; }
 
 .player { aspect-ratio: 16 / 9; background: #111; }
 .player iframe { width: 100%; height: 100%; border: 0; display: block; }
@@ -277,11 +291,6 @@ em { font-family: var(--hand); font-style: normal; font-weight: 400; }
 .vl { display: flex; gap: 10px; align-items: center; font-size: 13px; }
 .vl img { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; }
 
-.app[data-app='shorts'] { inset: 0; background: #efe6dc; }
-.short-c { width: 100%; height: 100%; }
-.short-side { position: absolute; right: 12px; bottom: 150px; display: flex; flex-direction: column; gap: 18px; font-size: 26px; text-align: center; color: var(--ink); }
-.short-side small { display: block; font-size: 11px; }
-.short-cap { position: absolute; left: 16px; right: 70px; bottom: 40px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 
 /* ------------------------------------------------------------ mobile : la carte en bas, les photos au-dessus */
 @media (max-width: 899px) {
@@ -312,7 +321,6 @@ em { font-family: var(--hand); font-style: normal; font-weight: 400; }
 .feed { position: absolute; inset: 50px 0 0; overflow-y: auto; scrollbar-width: none; }
 .feed::-webkit-scrollbar { display: none; }
 .feed .pins { margin-bottom: 8px; }
-.app[data-app='tags'] .feed { inset: 96px 0 0; }
 .notifs { position: absolute; top: 46px; left: 10px; right: 10px; z-index: 5; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .notif { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 18px; background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px);
   box-shadow: 0 8px 22px rgba(35, 27, 29, 0.16); animation: notifIn 0.55s cubic-bezier(.2, 1.3, .4, 1) both; }

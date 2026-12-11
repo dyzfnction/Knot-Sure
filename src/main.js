@@ -1,19 +1,20 @@
-// main.js — le moteur du webdoc : la scène blanche, l'intro (logo qui se crochète, sac qui se déchire),
-// la vue plongée sur les objets tombés, le ramassage des objets (chapitres) et le fil qui se ré-enroule.
+// main.js — les objets posés au sol (crochet, catalogue, scrapbook, téléphone, pelote), le fil, l'intro (le logo, tout doux, sur la rame
+// un peu floutée dont le paysage défile), le sac beige qui se renverse par la droite (les objets en tombent, la pelote roule en déroulant
+// le fil), la narration (cartes, frise, écran du téléphone), et pour décor la rame vue de face : la banquette, la paroi percée de fenêtres
+// sur un paysage au crochet (rame.js), et une personne qui crochète sur la banquette : en balançant les jambes, elle fait tomber le sac.
+// Retirés : les passagers, le rangement dans le sac et les taches de soleil au sol.
 // Fichiers : main.js (ce fichier) · objects.js (les objets 3D) · look.js (style gravure) · draw.js (dessins au canvas)
 //            phone-apps.js (l'écran du téléphone) · ui.js (cartes, frise…) · content.js (tous les textes) · style.css
 import './style.css'
 import * as THREE from 'three'
 import { bakeStitches } from './look.js'
-import { buildLogo, buildBag, buildHook, buildCatalogue, CAT_SPREADS, buildScrapbook, buildPhone, buildPelote, buildThread, buildPerson, BENCH, hitBox, V } from './objects.js'
-import { WIN, tickSun } from './train.js'
-import { buildTrainLife } from './decor.js'
+import { buildLogo, buildBag, buildHook, buildCatalogue, CAT_SPREADS, buildScrapbook, buildPhone, buildPelote, buildThread, buildBench, buildPerson, hitBox, V } from './objects.js'
 import { buildRame } from './rame.js'
 import { createPhoneApps } from './phone-apps.js'
 import { CHAPTERS, TIMELINE } from './content.js'
 import { TAU, seeded } from './draw.js'
 import { UI, RM } from './ui.js'
-import logoUrl from './assets/img/logo-knot-sure-2l.svg' // le logo du dossier (KNOT / SURE?), extrait du PDF
+import logoUrl from './assets/img/logo-knot-sure-2l.svg' // le logo du dossier (KNOT / SURE?)
 import gravureUrl from './assets/img/gravures/planche-p7.jpg'
 
 const SPEED = RM ? 0.3 : 1
@@ -28,8 +29,8 @@ document.body.prepend(renderer.domElement)
 
 const scene = new THREE.Scene()
 scene.background = new THREE.Color('#ffffff')
-scene.add(new THREE.HemisphereLight('#ffffff', '#ece8e4', 1.7))
-// la lumière blanche du studio (les ombres douces) ; le soleil des fenêtres du train n'est qu'un effet de lumière (train.js)
+const hemi = new THREE.HemisphereLight('#ffffff', '#ece8e4', 1.7)
+scene.add(hemi)
 const sun = new THREE.DirectionalLight('#ffffff', 1.9)
 sun.position.set(-3.5, 9, 5)
 sun.castShadow = true
@@ -37,50 +38,65 @@ sun.shadow.mapSize.set(2048, 2048)
 Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 30 })
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02
 scene.add(sun)
-// le sol : invisible, il ne garde que les ombres douces (aucune texture)
-// (il n'écrit pas sa profondeur : sinon, imprécise sur un si grand plan, elle masquait par endroits les taches de soleil)
+// le sol : invisible, il ne garde que les ombres douces
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.13, depthWrite: false }))
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
 scene.add(floor)
-// le sol du train : un beige-gris uni (style clay de sa référence) (sans lumière ni texture), sous les ombres douces ; il apparaît avec le sol des ombres
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: '#d4bc9c', transparent: true, opacity: 0, depthWrite: false }))
+// le sol : un beige chaud, à peine coloré (un ton sous le fond), sous les ombres douces ; il apparaît avec le décor
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: '#e8d6bc', transparent: true, opacity: 0, depthWrite: false }))
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; ground.renderOrder = -1
 scene.add(ground)
-// les taches de soleil des fenêtres, sur le sol
-// taches de soleil au sol retirées (2026-12-11, « enlève les carrés jaunes ») : buildSunFloor reste dans train.js
+// l'ambiance douce et chaude du train (e : 0 = studio blanc, 1 = cosy)
+const WHITE = new THREE.Color('#ffffff'), BG_WARM = new THREE.Color('#f1e4d0'), HEMI_WARM = new THREE.Color('#fff0dc'), SUN_WARM = new THREE.Color('#ffe6c8')
+function cosy(e) {
+  scene.background.lerpColors(WHITE, BG_WARM, e); hemi.color.lerpColors(WHITE, HEMI_WARM, e); sun.color.lerpColors(WHITE, SUN_WARM, e)
+  document.body.style.setProperty('--cosy', e.toFixed(3))
+}
+
+// le logo vit dans son propre calque transparent, au-dessus de la rame : on floute le décor, pas le logo
+const logoR = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+logoR.setPixelRatio(Math.min(devicePixelRatio, 2))
+logoR.shadowMap.enabled = true; logoR.shadowMap.type = THREE.PCFSoftShadowMap; logoR.localClippingEnabled = true
+Object.assign(logoR.domElement.style, { position: 'fixed', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', zIndex: '0', opacity: '0' })
+renderer.domElement.after(logoR.domElement)
+const logoScene = new THREE.Scene()
+logoScene.add(new THREE.HemisphereLight('#ffffff', '#ece8e4', 1.7))
+const logoSun = new THREE.DirectionalLight('#ffffff', 1.9)
+logoSun.position.set(-3.5, 9, 5); logoSun.castShadow = true; logoSun.shadow.mapSize.set(1024, 1024)
+Object.assign(logoSun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 30 })
+logoSun.shadow.bias = -0.0004; logoSun.shadow.normalBias = 0.02; logoSun.shadow.radius = 6
+logoScene.add(logoSun)
+const logoFloor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.1, depthWrite: false }))
+logoFloor.rotation.x = -Math.PI / 2; logoFloor.receiveShadow = true; logoScene.add(logoFloor)
+const logoCam = new THREE.PerspectiveCamera(30, 1, 0.1, 100)
+let logo = null, logoOn = false, logoFloat = false, logoBase = 0
+const BLUR = 5 // le flou du décor pendant l'intro (px)
+function setBlur(px) {
+  const st = renderer.domElement.style
+  st.filter = px > 0.05 ? `blur(${px.toFixed(2)}px)` : ''
+  st.transform = px > 0.05 ? `scale(${(1 + px * 0.008).toFixed(4)})` : '' // (les bords floutés ne laissent pas de liseré)
+}
+function logoPose() {
+  const { W, H } = logo.userData, top = 0.9, bottom = 1.7 // de la place en bas pour la phrase et le bouton
+  const d = Math.max((W / 2 + 1.6) / (FOV_T * logoCam.aspect), (H + top + bottom) / (2 * FOV_T))
+  const ty = (H + top - bottom) / 2
+  logoCam.position.set(0, ty + d * 0.05, d); logoCam.lookAt(0, ty, 0)
+}
 
 const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100)
 const camTarget = V(0, 1.3, 0)
 
 // ---------------------------------------------------------------- les poses de caméra
 const FOV_T = Math.tan(THREE.MathUtils.degToRad(15)) // tan(fov / 2)
-const DIR_OVER = V(0, 0.79, 0.62).normalize() // vue plongée : penchée, pas complètement au-dessus
+const DIR_FRONT = V(0, 0.5, 0.866).normalize() // la rame vue de face, caméra un peu en hauteur
 const DIR_FOCUS = V(0, 0.68, 0.73).normalize()
 const DIR_SIDE = V(0.6, 0.8, 0).normalize()
 const poses = {
-  // le logo, posé au sol ; on garde de la place en bas pour la petite phrase et le pop-up
-  logo: () => {
-    const { W, H } = logo.userData, top = 0.9, bottom = 1.7
-    const d = Math.max((W / 2 + 1.6) / (FOV_T * camera.aspect), (H + top + bottom) / (2 * FOV_T))
-    const ty = (H + top - bottom) / 2
-    return { pos: V(0, ty + d * 0.05, d), target: V(0, ty, 0) }
-  },
-  // le sac tenu par ses anses : on le voit en entier, et grand
-  front: () => { const d = Math.max(2.75 / FOV_T, (camera.aspect < 0.8 ? 1.7 : 2.6) / (FOV_T * camera.aspect)); return { pos: V(0, 3.15, d), target: V(0, 2.85, 0) } },
-  // la personne qui crochète et son sac, vus de face (un peu de côté)
-  person: () => {
-    // de trois-quarts, un peu en hauteur : on voit ses mains qui crochètent, et le sac à côté de ses pieds
-    const target = V(PERSON.x, 2.3, PERSON.z).addScaledVector(FWD, 1.3)
-    const d = Math.max(3.2 / FOV_T, (camera.aspect < 0.8 ? 2.6 : 3.8) / (FOV_T * camera.aspect))
-    const dir = FWD.clone().multiplyScalar(0.75).addScaledVector(SIDE, 0.75); dir.y = 0.55
-    return { pos: target.clone().addScaledVector(dir.normalize(), d), target }
-  },
   over: () => {
     // écran en hauteur (mobile) : on regarde depuis le côté, les objets se lisent de haut en bas
     if (camera.aspect < 0.8) { const d = Math.max(3.9 / FOV_T, 2.25 / (FOV_T * camera.aspect)); return { pos: DIR_SIDE.clone().multiplyScalar(d).add(V(-0.6, 0, 0)), target: V(-0.6, 0, 0) } }
-    // (toujours le même angle sur les objets : la personne, au fond à gauche, peut sortir de l'image ;
-    // on vise le milieu de l'ensemble, du sac (x ≈ -5) à la pelote (x ≈ 3,8), pour qu'il soit centré)
-    const t = V(-0.6, 0, -0.05), d = Math.max(10.6, 5.1 / (FOV_T * camera.aspect)); return { pos: DIR_OVER.clone().multiplyScalar(d).add(t), target: t }
+    // de face, un peu en hauteur : les objets au sol devant, la banquette et les fenêtres de la rame derrière
+    const t = V(-0.6, 2.4, -1.3), d = Math.max(20, 5.6 / (FOV_T * camera.aspect)); return { pos: DIR_FRONT.clone().multiplyScalar(d).add(t), target: t }
   },
   focus: (i) => {
     const o = items[i], p = o.holder.position.clone(), lift = o.lift
@@ -100,18 +116,17 @@ function applyShift() {
 }
 function fit() {
   renderer.setSize(innerWidth, innerHeight)
+  logoR.setSize(innerWidth, innerHeight); logoCam.aspect = innerWidth / innerHeight; logoCam.updateProjectionMatrix()
   camera.aspect = innerWidth / innerHeight
   applyShift()
-  if (state === 'explore' && !busy) setPose(poses.over())
-  // pendant le crochetage, les mailles sont calées sur l'écran : si la fenêtre change, on finit le logo d'un coup
-  if (state === 'intro' && logo && !bagPhase && !skipped) { setPose(poses.logo()); }
+  if (!busy || !introDone) setPose(poses.over())
+  if (logo && logoOn) logoPose()
 }
 
 // ---------------------------------------------------------------- petites animations (tweens)
 const tweens = new Set()
 const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2)
 const easeOut = (x) => 1 - Math.pow(1 - x, 3)
-const easeIn = (x) => x * x * x
 const easeBack = (x) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2)
 const linear = (x) => x
 function tween(ms, fn, ease = easeInOut) {
@@ -129,27 +144,23 @@ function fly(p, ms, ease = easeInOut) {
   const p0 = camera.position.clone(), t0 = camTarget.clone()
   return tween(ms, (e) => { camera.position.lerpVectors(p0, p.pos, e); camTarget.lerpVectors(t0, p.target, e) }, ease)
 }
-// L'état des objets (voir look.js) : dessinés → crochetés (après le chapitre du crochet) → en couleurs (après le catalogue).
-// Chaque passage se fait maille par maille, sur tous les objets et le fil en même temps.
-const look = { cro: 0, tint: 0 }
-// (la déco, la personne et ses affaires sont en couleurs dès le départ : seuls les éléments du sac changent)
-const lookKits = () => [...items.map((o) => o.kit), thread.userData.kit, bag.userData.kit]
-function lookTo(key, ms) {
-  const set = key === 'cro' ? 'setCro' : 'setTint', from = look[key]
-  look[key] = 1
-  return tween(ms, (e) => { const v = from + (1 - from) * e; lookKits().forEach((k) => k[set](v)) }, linear)
-}
-async function nextLook() {
-  if (items[0].done && look.cro < 1) await lookTo('cro', 5200)
-  if (items[0].done && items[1].done && look.tint < 1) { await wait(500); await lookTo('tint', 5200); ui.setTint(1) }
+// L'état des objets (voir look.js) : dessinés en noir et blanc, puis crochetés et en couleurs dès qu'on les touche
+// (chacun pour soi : on clique, il se colore aussitôt). Le fil se colore avec la pelote. (Le sac reste beige, en couleurs dès le départ.)
+function colorItem(i, ms = 900) {
+  const o = items[i]
+  if (o.lit) return
+  o.lit = true
+  const kits = i === 4 ? [o.kit, thread.userData.kit] : [o.kit]
+  tween(ms, (e) => kits.forEach((k) => { k.setCro(e); k.setTint(e) }), easeInOut)
 }
 
 // ---------------------------------------------------------------- interface
-let state = 'intro', busy = true, skipped = false
-const ui = new UI({ onStart: () => openBag(), onSkip: () => skipIntro(), onPick: (i) => openChapter(i) })
+let busy = true
+let introDone = false, beginning = false
+const ui = new UI({ onStart: () => begin(), onSkip: () => skipIntro(), onPick: (i) => openChapter(i) })
 
-// ---------------------------------------------------------------- les objets
-// Disposés au sol dans l'ordre des chapitres ; le fil passe près de chacun, fait une boucle et finit dans la pelote.
+// ---------------------------------------------------------------- les objets, posés au sol dans l'ordre des chapitres
+// Le fil passe près de chacun, fait une boucle et finit dans la pelote.
 const LAYOUT = [
   { x: -3.3, z: 0.95, ry: 0.25, lift: 0.35, hit: [1.3, 0.35, 0.5] },
   { x: -1.55, z: -0.85, ry: -0.18, lift: 0.35, hit: [1.2, 0.3, 1.6] },
@@ -157,40 +168,18 @@ const LAYOUT = [
   { x: 1.75, z: -0.8, ry: -0.22, lift: 0.55, hit: [0.6, 0.3, 0.95] },
   { x: 3.35, z: 0.55, ry: 0, lift: 0.45, hit: [1, 0.95, 1] },
 ]
-// le dernier point remonte et rentre dans la pelote ([x, z, hauteur]) : le fil la touche
+// le fil commence au premier point, passe près de chaque objet, et le dernier point remonte dans la pelote ([x, z, hauteur])
 const THREAD = [[-3.55, -0.05], [-3.75, 0.45], [-4.35, 0.7], [-4.8, 1.2], [-4.45, 1.8], [-3.6, 1.75], [-2.8, 1.65], [-2.15, 1.1], [-2.3, 0.2], [-2.55, -0.6], [-2.45, -1.75], [-1.5, -1.98], [-0.75, -1.5],
   [-0.6, -0.5], [-0.2, -0.15], [0.25, -0.45], [-0.05, -0.85], [-0.45, -0.45], [-0.7, 0.3], [-0.78, 1.5], [0.2, 1.78], [1.0, 1.38], [1.05, 0.35],
-  [1.0, -1.0], [1.2, -1.75], [2.0, -1.88], [2.45, -1.2], [2.55, -0.2], [2.85, 0.35], [3.04, 0.5, 0.05], [3.12, 0.52, 0.12], [3.24, 0.54, 0.3]]
+  // derrière le téléphone (loin de la caméra), puis retour vers la pelote
+  [0.95, -0.5], [1.0, -1.35], [1.4, -1.95], [2.1, -2.0], [2.7, -1.5], [2.95, -0.6], [2.85, 0.4], [3.04, 0.5, 0.05], [3.12, 0.52, 0.12], [3.24, 0.54, 0.3]]
 
 const items = [] // { holder, model, kit, lift, done }
-let logo, bag, thread, phone, phoneApps, pelote, person, life, rame
-// la personne qui crochète, assise au fond à gauche sur la banquette du train, de face, dos à la fenêtre ;
-// son sac est posé à ses pieds. Elle est à la taille de ses affaires (PERSON_S), donc grande : sa tête sort de l'image.
-const PERSON = { x: -5.0, z: -3.4, ry: 0 }, PERSON_S = 2.0, BAG_S = 0.6, BAG_AT = 3.4, BAG_SIDE = -0.95, BAG_TIP = 1.52, HOOK_S = 0.5
-WIN.uWinZ.value = PERSON.z + (BENCH.back - 0.12) * PERSON_S
-// le coup de pied : le bout du pied vient juste toucher l'arrière du sac (sans passer au travers).
-// Repère de la personne : genou à z 0,66, tibia de 0,78, pied de 0,17 ; le sac debout fait ~0,22 d'épaisseur de chaque côté.
-const KICK_A = (() => { const back = (BAG_AT - 0.24) / PERSON_S - 0.66; let a = 0; while (Math.sin(a) * 0.78 + Math.cos(a) * 0.17 < back && a < 1.3) a += 0.01; return a })() // la fenêtre, juste derrière le dossier
-const FWD = V(Math.sin(PERSON.ry), 0, Math.cos(PERSON.ry)), SIDE = V(Math.cos(PERSON.ry), 0, -Math.sin(PERSON.ry))
-// le sac debout (a = 0) ou tombé sur le côté droit (a = BAG_TIP), en pivotant sur le coin du bas, à droite :
-// son ouverture se tourne vers les objets, et tout ce qu'il contient glisse vers la droite.
-// Souple, il ne reste pas sur la tranche : en touchant le sol, il roule sur le dos (le devant vers le haut).
-const qTip = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), AX_Y = V(0, 1, 0), AX_Z = V(0, 0, 1)
-function bagTip(a, flop = a / BAG_TIP) {
-  const base = V(PERSON.x, 0, PERSON.z).addScaledVector(FWD, BAG_AT).addScaledVector(SIDE, BAG_SIDE) // devant son pied gauche
-  const edge = base.clone().addScaledVector(SIDE, (bag.userData.W / 2) * BAG_S)
-  const roll = Math.min(1, Math.max(0, (a / BAG_TIP - 0.7) / 0.3)) ** 2
-  bag.quaternion.setFromAxisAngle(AX_Y, PERSON.ry).multiply(qTip.setFromAxisAngle(AX_Z, -a)).multiply(qRoll.setFromAxisAngle(AX_Y, -1.35 * roll))
-  bag.position.copy(base.sub(edge).applyAxisAngle(FWD, -a).add(edge))
-  bag.position.y -= roll * ((bag.userData.W - bag.userData.D * 0.7) / 2) * BAG_S // à plat sur le dos, il est moins haut
-  // en s'affalant, il pivote un peu sur le sol : son ouverture se tourne vers le bas à droite, là où part le fil
-  const yaw = -0.55 * roll
-  bag.quaternion.premultiply(qRoll.setFromAxisAngle(AX_Y, yaw))
-  edge.y = bag.position.y; bag.position.sub(edge).applyAxisAngle(AX_Y, yaw).add(edge)
-  bag.userData.flop.value = Math.max(0, flop) * (1 - roll) // sur la tranche, ses anses retombent ; à plat, elles sont au sol
-}
-const bagMouth = () => { bag.updateMatrixWorld(true); return bag.localToWorld(V(0, bag.userData.top * 0.92, 0)) }
-let wound = 0 // part du fil déjà ré-enroulée
+let thread, phone, phoneApps, pelote, rame, bag, person
+// la banquette, au fond : on la place comme avant (repère P, échelle S) ; les fenêtres de la rame sont derrière
+const P = { x: -2.2, z: -3.4 }, S = 2.0 // x : la banquette (de -8,6 à 7,4) est centrée sur les objets (x ≈ -0,6)
+const HOOK_S = 0.5
+let wound = 0
 const tmpV = V(0, 0, 0), ballRest = V(LAYOUT[4].x, 0.42, LAYOUT[4].z) // la pelote au repos (rayon 0,42)
 
 async function build() {
@@ -200,7 +189,7 @@ async function build() {
   await Promise.race([fonts, new Promise((r) => setTimeout(r, 2500))])
   const models = [buildHook(), buildCatalogue(), await buildScrapbook(gravureUrl), buildPhone(), buildPelote()]
   phone = models[3]; pelote = models[4]
-  models[0].scale.setScalar(HOOK_S) // un crochet à sa vraie taille (celui qu'elle tient dans la main)
+  models[0].scale.setScalar(HOOK_S) // un crochet à sa vraie taille
   // chaque objet reçoit sa grille de mailles, collée à sa surface (look.js)
   models.forEach((m) => bakeStitches(m))
   models.forEach((model, i) => {
@@ -209,92 +198,191 @@ async function build() {
     holder.add(model)
     const hb = hitBox(...L.hit); hb.userData.i = i; holder.add(hb)
     scene.add(holder)
-    // sa hauteur (pour passer par-dessus quand on en déplace un autre)
-    const h = new THREE.Box3().setFromObject(model).max.y
-    items.push({ holder, model, hb, kit: model.userData.kit, lift: L.lift, done: false, stored: false, h, base: holder.position.clone() })
+    const h = new THREE.Box3().setFromObject(model).max.y // sa hauteur (pour que la pelote passe par-dessus)
+    items.push({ holder, model, hb, kit: model.userData.kit, lift: L.lift, done: false, h, stored: false, base: holder.position.clone(), off: { x: 0, z: 0 } })
   })
-  person = buildPerson(); bakeStitches(person); person.userData.state.kickA = KICK_A; person.position.set(PERSON.x, 0, PERSON.z); person.rotation.y = PERSON.ry; person.scale.setScalar(PERSON_S); person.visible = false; scene.add(person)
-  // la vie du train : les barres, la paroi et ses panneaux, les autres passagers (decor.js)
-  life = buildTrainLife({ P: PERSON, S: PERSON_S }); bakeStitches(life.group); life.group.visible = false; scene.add(life.group)
-  rame = buildRame({ P: PERSON, S: PERSON_S }); rame.group.visible = false; scene.add(rame.group)
+  // le décor : la banquette (en couleurs dès le départ, comme la déco) et la paroi de la rame
+  const bench = buildBench(); bakeStitches(bench); bench.position.set(P.x, 0, P.z); bench.scale.setScalar(S); bench.visible = false; scene.add(bench)
+  rame = buildRame({ P, S }); rame.group.visible = false; scene.add(rame.group); rame.bench = bench
+  // le sac beige, debout à gauche : il va se renverser par la droite ; le fil part de son ouverture
   bag = buildBag(); bakeStitches(bag); bag.scale.setScalar(BAG_S); bag.visible = false; scene.add(bag)
+  // la personne qui crochète, assise sur la banquette, derrière le sac et à sa gauche : on la place pour que son coup
+  // de pied (jambe gauche, KICK_A) touche le devant du sac debout, à mi-hauteur
+  person = buildPerson({ bench: false, ballX: -0.6 }); bakeStitches(person)
+  person.position.set(personX(), 0, P.z); person.scale.setScalar(S); person.visible = false; scene.add(person)
+  person.userData.state.kickA = KICK_A
   bag.userData.body.scale.z = 0.7; bagTip(BAG_TIP)
-  const m = bagMouth()
-  thread = buildThread([[m.x, m.z], ...THREAD]); bakeStitches(thread); scene.add(thread)
-  logo = await buildLogo(logoUrl); bakeStitches(logo); logo.position.set(0, logo.userData.H / 2 + 0.005, 0); scene.add(logo)
+  const mouth = bagMouth()
+  thread = buildThread([[mouth.x, mouth.z], ...THREAD]); bakeStitches(thread); scene.add(thread)
+  threadT0 = threadStart(); thread.userData.setStart(threadT0)
+  thread.userData.setWound(0); thread.userData.setLaid(0)
+  logo = await buildLogo(logoUrl); bakeStitches(logo); logo.position.set(0, logo.userData.H / 2 + 0.005, 0); logoScene.add(logo)
   phoneApps = createPhoneApps(); document.body.append(phoneApps.el)
 }
 
 // ---------------------------------------------------------------- l'intro
-// Le logo apparaît d'un petit « pop » doux, puis il flotte tranquillement, comme suspendu à un fil.
-let bagPhase = false, logoFloat = false, logoBase = 0
+// La rame est là dès le début (son paysage défile), un peu floutée ; le logo, tout doux, apparaît par-dessus avec
+// le bouton « Commencer ». Ensuite le logo s'envole, le décor redevient net, les objets se posent un à un, puis la
+// pelote roule d'un bout à l'autre du fil en le déroulant derrière elle, jusqu'à sa place.
 async function intro() {
-  floor.material.opacity = 0; ground.material.opacity = 0
-  setPose(poses.logo())
-  items.forEach((o) => { o.holder.visible = false })
-  thread.visible = false; person.visible = false; bag.visible = false
+  setPose(poses.over())
+  cosy(1); ground.material.opacity = 1; floor.material.opacity = 0.13
+  rame.group.visible = true; rame.bench.visible = true; person.visible = true
+  items.forEach((o) => { o.holder.visible = false; o.holder.scale.setScalar(0.01) })
+  thread.visible = false; bag.visible = false
+  setBlur(BLUR)
+  logoPose(); logoOn = true; logoBase = logo.position.y; logo.scale.setScalar(0.01)
   ui.showSkip(true)
-  logoBase = logo.position.y
-  logo.scale.setScalar(0.01)
-  await wait(250); if (skipped) return
+  await wait(250)
   logoFloat = true
-  tween(800, (e) => { floor.material.opacity = 0.13 * e })
-  await tween(750, (e) => logo.scale.setScalar(Math.max(0.01, e)), easeBack); if (skipped) return
+  tween(700, (e) => { logoR.domElement.style.opacity = e.toFixed(3) }, easeOut)
+  await tween(900, (e) => logo.scale.setScalar(Math.max(0.01, e)), easeOut) // un pop sans rebond : plus doux
   await wait(300)
-  if (skipped || bagPhase) return
-  ui.showPop(true)
+  if (!beginning) ui.showPop(true)
+}
+async function begin() {
+  if (introDone || beginning) return
+  beginning = true
+  ui.showPop(false); logoFloat = false
+  const y0 = logo.position.y
+  tween(1100, (e) => { logo.position.y = y0 + e * 7; logoR.domElement.style.opacity = (1 - e).toFixed(3) }, easeInOut).then(() => { logoOn = false; logoR.domElement.style.display = 'none' })
+  tween(1400, (e) => setBlur(BLUR * (1 - e)))
+  // le sac beige arrive, debout et plein
+  const { body } = bag.userData
+  body.scale.z = 1.3; bagTip(0); bag.visible = true; bag.scale.setScalar(0.01)
+  await wait(500)
+  await tween(700, (e) => bag.scale.setScalar(Math.max(0.01, e * BAG_S)), easeBack)
+  await wait(1300)
+  await spill()
+  finishIntro()
+}
+function finishIntro() { introDone = true; ui.showSkip(false); busy = false; updateHint() }
+function skipIntro() {
+  if (introDone || !logo) return
+  tweens.clear(); beginning = true
+  ui.showPop(false)
+  logoOn = false; logoFloat = false; logoR.domElement.style.display = 'none'; setBlur(0)
+  person.visible = true; person.userData.state.kick = 0
+  bag.visible = true; bag.scale.setScalar(BAG_S); bag.userData.body.scale.z = 0.7; bag.userData.sway.value = 0; bagShove = 0; bagTip(BAG_TIP)
+  items.forEach((o, i) => { const L = LAYOUT[i]; o.holder.visible = true; o.holder.scale.setScalar(1); o.holder.position.set(L.x, 0, L.z); o.holder.rotation.set(0, L.ry, 0); o.base.copy(o.holder.position); o.exiting = false; o.stored = false; o.off.x = o.off.z = 0 })
+  solid = false
+  thread.visible = true; thread.userData.setWound(0); thread.userData.setLaid(1); thread.userData.endOff.set(0, 0, 0); rolling = false
+  finishIntro()
 }
 
-// 3. on ouvre le sac : il arrive, la couture d'un coin lâche, les objets sortent un par un et le sac se vide
-async function openBag() {
-  if (state !== 'intro') return
-  bagPhase = true
-  ui.showSkip(true)
-  logoFloat = false
-  const lp0 = logo.position.clone()
-  tween(1000, (e) => { logo.position.y = lp0.y + e * 7 }, easeIn).then(() => { logo.visible = false })
-  // 1. on découvre la personne qui crochète, son sac posé à ses pieds (le fil de son ouvrage y descend)
-  const { body, sway: soft } = bag.userData
-  body.scale.z = 1.3; bagTip(0); bag.visible = true; person.visible = true; life.group.visible = true; rame.group.visible = true
-  person.scale.setScalar(0.01); bag.scale.setScalar(0.01)
-  fly(poses.person(), 1500)
-  await wait(500); if (skipped) return
-  tween(700, (e) => { person.scale.setScalar(Math.max(0.01, e * PERSON_S)); bag.scale.setScalar(Math.max(0.01, e * BAG_S)) }, easeBack)
-  tween(900, (e) => { ground.material.opacity = e }) // le sol beige du train (le logo, lui, reste sur blanc)
-  await wait(2600); if (skipped) return
-  await spill(); if (skipped) return
-  startExplore()
+// ---------------------------------------------------------------- le sac beige
+// Il est de profil dès le départ (l'ouverture vers la gauche, le dos vers la droite) : quand il se renverse, il tombe
+// directement sur le dos, en pivotant sur son coin du bas à droite, sans tourner sur lui-même. Le coin de pivot et la
+// pose finale (couché sur le dos, l'ouverture vers le bas à droite, là où part le fil) sont les mêmes qu'avant.
+const BAG_S = 0.7, BAG_K = BAG_S / 0.6, BAG_TIP = 1.52, BAG_BASE = V(-7.5, 0, 0.04) // (plus à gauche qu'avant : couché sur le dos, il ne recouvre plus le crochet, posé en x = -3,3)
+const BAG_PROFILE = -1.35, BAG_TURN = -0.55 // de profil (autour de lui-même) ; et un peu tourné vers le fil (le sens où il tombe)
+const FWD = V(0, 0, 1), SIDE = V(1, 0, 0)
+const qTip = new THREE.Quaternion(), qRoll = new THREE.Quaternion(), AX_Y = V(0, 1, 0), AX_Z = V(0, 0, 1)
+const BAG_DIR = SIDE.clone().applyAxisAngle(AX_Y, BAG_TURN), BAG_AXIS = AX_Z.clone().applyAxisAngle(AX_Y, BAG_TURN)
+let bagShove = 0 // (le sac glisse un peu vers l'avant quand il vacille)
+// La personne : son coup de pied. Debout et plein, le sac présente son devant (la face qui regarde vers -BAG_DIR) à la
+// banquette. On choisit l'angle de la jambe au moment du contact (KICK_HIT), on en déduit où arrive le pied, on cherche
+// ce point sur le devant du sac, et on assoit la personne juste là. KICK_A va un peu plus loin : le pied pousse le sac.
+const KICK_HIT = 0.72, KICK_A = 0.82
+function personX() {
+  const { W, D } = bag.userData, half = (D * 1.3 / 2) * BAG_S // (le sac plein : body.scale.z = 1,3)
+  const face = BAG_BASE.clone().addScaledVector(SIDE, (W / 2) * BAG_S).addScaledVector(BAG_DIR, -2 * half) // au pied du devant
+  const T = V(-BAG_DIR.z, 0, BAG_DIR.x) // le long du devant
+  const footZ = P.z + S * (0.66 + 0.74 * Math.sin(KICK_HIT) + 0.03 * Math.cos(KICK_HIT)) // genou en z = 0,66, jambe de 0,74
+  const x = face.x + T.x * (footZ - face.z) / T.z
+  return x + 0.16 * S // la jambe gauche est à 0,16 à gauche de son milieu
+}
+function bagTip(a) {
+  // le coin du bas sur lequel il bascule ; debout, sa base est à une demi-épaisseur de ce coin (il est de profil :
+  // c'est son épaisseur, et non sa largeur, qui est face à nous), et couché, son centre est à cette hauteur-là
+  const pivot = BAG_BASE.clone().addScaledVector(SIDE, (bag.userData.W / 2) * BAG_S)
+  const half = (bag.userData.D * bag.userData.body.scale.z / 2) * BAG_S
+  bag.quaternion.setFromAxisAngle(BAG_AXIS, -a).multiply(qRoll.setFromAxisAngle(AX_Y, BAG_PROFILE + BAG_TURN))
+  bag.position.copy(BAG_DIR).multiplyScalar(-half).applyAxisAngle(BAG_AXIS, -a).add(pivot)
+  if (bagShove) bag.position.addScaledVector(FWD, bagShove)
+}
+const bagMouth = () => { bag.updateMatrixWorld(true); return bag.localToWorld(V(0, bag.userData.top * 0.92, 0)) }
+let threadT0 = 0 // où le fil sort de dessous le sac
+// le fil part de l'ouverture du sac : on cache ce qui est dessous (on tire un rayon vers le bas, du ciel vers le fil)
+function threadStart() {
+  bag.updateMatrixWorld(true)
+  const rc = new THREE.Raycaster(), down = V(0, -1, 0), o = V(0, 0, 0), c = thread.userData.curve
+  let miss = 0
+  for (let t = 0; t <= 0.4; t += 0.004) {
+    c.getPointAt(t, o); rc.set(V(o.x, 4, o.z), down)
+    if (rc.intersectObject(bag, true).length) miss = 0
+    else if (++miss >= 5) return Math.max(0, t - 0.016)
+  }
+  return 0
 }
 
-// 2. en balançant les jambes, elle donne un coup de pied dans le sac : il vacille, puis se renverse sur le côté
-// 3. tout ce qu'il contient en sort en même temps ; la pelote d'abord, qui roule en déroulant le fil.
-// Les objets ne se traversent pas (solid) : ceux qui se croisent s'écartent, la pelote les pousse en passant.
+// ---------------------------------------------------------------- les objets ne se traversent pas
+// Chacun occupe un disque au sol (FOOT : son rayon). Pendant que les objets tombent (solid), on part des positions
+// voulues (o.base), puis on écarte ceux qui se chevauchent ; la pelote qui roule passe par-dessus (voir ballLift),
+// et personne n'entre dans le sac couché. Quand plus rien ne se touche, l'écart disparaît.
+const FOOT = [0.55, 0.68, 0.57, 0.42, 0.42]
+let solid = false
+const bagDisc = () => { const c = bag.userData.body.getWorldPosition(V(0, 0, 0)); return { x: c.x, z: c.z, r: 0.62 * BAG_K } }
+function separate(dt = 1 / 60) {
+  const P = items.map((o, i) => (i === 4 ? { x: o.holder.position.x, z: o.holder.position.z } : { x: o.base.x, z: o.base.z }))
+  const on = items.map((o, i) => o.holder.visible && !o.stored && (i === 4 || o.base.y < 0.35))
+  const B = bagDisc()
+  for (let it = 0; it < 8; it++) {
+    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
+      if (!on[i] || !on[j]) continue
+      if (j === 4) continue // (la pelote ne pousse pas les objets : elle passe par-dessus)
+      const dx = P[j].x - P[i].x, dz = P[j].z - P[i].z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] + FOOT[j] - d
+      if (over <= 0) continue
+      P[i].x -= (dx / d) * over * 0.5; P[i].z -= (dz / d) * over * 0.5
+      P[j].x += (dx / d) * over * 0.5; P[j].z += (dz / d) * over * 0.5
+    }
+    for (let i = 0; i < 4; i++) {
+      if (!on[i] || items[i].exiting) continue
+      const dx = P[i].x - B.x, dz = P[i].z - B.z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] * 0.7 + B.r - d
+      if (over > 0) { P[i].x += (dx / d) * over; P[i].z += (dz / d) * over }
+    }
+  }
+  // l'écart voulu n'est pas appliqué d'un coup : l'objet le rejoint en douceur (sinon, il saute d'une image à l'autre)
+  const k = 1 - Math.exp(-dt * 20)
+  items.forEach((o, i) => {
+    if (i === 4 || !o.holder.visible) return
+    o.off.x += (P[i].x - o.base.x - o.off.x) * k; o.off.z += (P[i].z - o.base.z - o.off.z) * k
+    o.holder.position.set(o.base.x + o.off.x, o.base.y, o.base.z + o.off.z)
+  })
+}
+
+// ---------------------------------------------------------------- le sac se renverse, tout en tombe
+// Il vacille un instant, puis se renverse sur le côté droit. Tout ce qu'il contient en sort en même temps ; la pelote
+// d'abord, qui roule en déroulant le fil. Les objets glissent chacun jusqu'à sa place.
 async function spill() {
-  const { body, sway: soft } = bag.userData, ps = person.userData.state
-  await tween(260, (e) => { ps.kick = e }, easeOut); if (skipped) return
-  tween(600, (e) => { ps.kick = 1 - e }, easeInOut)
-  await tween(380, (e, k) => { bagTip(-Math.sin(k * Math.PI) * 0.12, 0); soft.value = Math.sin(k * Math.PI) * 0.1 }, linear); if (skipped) return
-  fly(poses.over(), 2800)
+  const { body, sway: soft } = bag.userData, st = person.userData.state
+  // elle balance les jambes en crochetant… et d'un coup, la gauche part trop loin : le pied touche le sac
+  tween(380, (e) => { st.kick = e }, (x) => x * x)
+  await wait(380 * Math.sqrt(KICK_HIT / KICK_A)) // (le moment où la jambe atteint KICK_HIT)
+  wait(250).then(() => tween(800, (e) => { st.kick = 1 - e }, easeInOut)) // la jambe revient, et se remet à se balancer
   tween(1800, (e) => { body.scale.z = 1.3 - 0.6 * e }, easeInOut) // il se vide, il s'aplatit
-  await tween(650, (e) => { bagTip(BAG_TIP * e); soft.value = -Math.sin(e * Math.PI) * 0.12 }, easeIn); if (skipped) return
-  tween(380, (e, k) => bagTip(BAG_TIP - Math.sin(k * Math.PI) * 0.12, 1), linear) // il rebondit un peu en touchant le sol
+  await tween(700, (e) => { bagTip(BAG_TIP * e); soft.value = -Math.sin(e * Math.PI) * 0.12 }, (x) => x * x * x)
+  // il touche le sol, sur le dos : deux petits rebonds qui s'amortissent
+  tween(1000, (e, k) => bagTip(BAG_TIP - Math.exp(-4.5 * k) * Math.abs(Math.sin(k * Math.PI * 3)) * 0.14), linear)
   const ORDER = [3, 1, 4, 2, 0], rnd = seeded(77)
   items.forEach((o) => { o.holder.visible = false; o.stored = false; o.exiting = true })
   solid = true
   const falls = items.map((o, i) => (async () => {
-    await wait(ORDER[i] * 110); if (skipped) return
+    // la pelote sort la première et file tout de suite le long du fil ; les objets suivent, et tombent encore
+    // quand le fil a déjà atteint le bout
+    await wait(i === 4 ? 0 : 1600 + ORDER[i] * 420)
     const mouth = bagMouth().addScaledVector(FWD, (ORDER[i] - 2) * 0.12)
-    o.holder.visible = true; o.base.copy(mouth); o.holder.position.copy(mouth); o.holder.scale.setScalar(0.42)
+    o.off.x = o.off.z = 0; o.holder.visible = true; o.base.copy(mouth); o.holder.position.copy(mouth); o.holder.scale.setScalar(0.42)
     o.holder.rotation.set(rnd() * 0.6, rnd() * TAU, 0.3 + rnd())
-    if (i === 4) { o.exiting = false; o.holder.position.y = 0; o.holder.scale.setScalar(0.8); return rollPelote(o) }
+    if (i === 4) { o.exiting = false; await dropPelote(o, mouth); return rollPelote(o) } // elle tombe du sac, puis roule en déroulant le fil
     // il glisse hors du sac et rebondit…
-    const land = mouth.clone().addScaledVector(SIDE, 0.6 + rnd() * 0.6).addScaledVector(FWD, (ORDER[i] - 2) * 0.3), r0 = o.holder.rotation.clone()
+    const land = mouth.clone().addScaledVector(SIDE, 1.2 + rnd() * 0.6).addScaledVector(FWD, (ORDER[i] - 2) * 0.3), r0 = o.holder.rotation.clone()
     land.y = 0
     await tween(480, (e, k) => {
       o.base.set(mouth.x + (land.x - mouth.x) * k, mouth.y * (1 - k) + Math.sin(k * Math.PI) * 0.3, mouth.z + (land.z - mouth.z) * k)
       o.holder.rotation.set(r0.x * (1 - k), r0.y + k * 1.5, r0.z * (1 - k))
       o.holder.scale.setScalar(0.42 + 0.38 * k)
-    }, linear); if (skipped) return
+    }, linear)
     o.exiting = false
     // …puis glisse jusqu'à sa place
     const p2 = o.holder.position.clone(), ry = o.holder.rotation.y, L = LAYOUT[i]
@@ -304,88 +392,89 @@ async function spill() {
       o.holder.scale.setScalar(0.8 + 0.2 * e)
     }, easeOut)
   })())
-  await Promise.all(falls)
-  solid = false; items.forEach((o) => { o.exiting = false; o.base.copy(o.holder.position) })
-  if (skipped) return
+  await Promise.all(falls) // les objets sont posés à leur place, la pelote est au bout du fil
+  solid = false; items.forEach((o) => { o.exiting = false; o.base.copy(o.holder.position); o.off.x = o.off.z = 0 })
   await wait(300)
 }
 
-// ---------------------------------------------------------------- les objets ne se traversent pas
-// Chacun occupe un disque au sol (FOOT : son rayon). Pendant que les objets tombent (solid), on part des
-// positions voulues (o.base), puis on écarte ceux qui se chevauchent ; la pelote qui roule ne dévie pas (elle
-// pousse les autres), et personne n'entre dans le sac couché. Quand plus rien ne se touche, l'écart disparaît.
-const FOOT = [0.55, 0.68, 0.57, 0.42, 0.42]
-let solid = false
-const bagDisc = () => { const c = bag.userData.body.getWorldPosition(V(0, 0, 0)); return { x: c.x, z: c.z, r: 0.62 } }
-// la pelote contre un objet : on prend la vraie forme de l'objet (un rectangle tourné, celui de sa zone de clic),
-// pas un disque, sinon elle mord sur ses coins en passant à côté
-function pushFromBall(i, p, b) {
-  const o = items[i], [hx, , hz] = LAYOUT[i].hit, ry = o.holder.rotation.y, c = Math.cos(ry), s = Math.sin(ry)
-  const r = pelote.userData.r * items[4].holder.scale.x + 0.03
-  // le centre de la pelote dans le repère de l'objet
-  const dx = b.x - p.x, dz = b.z - p.z, lx = c * dx - s * dz, lz = s * dx + c * dz
-  const qx = Math.max(-hx / 2, Math.min(hx / 2, lx)), qz = Math.max(-hz / 2, Math.min(hz / 2, lz))
-  let nx = lx - qx, nz = lz - qz, d = Math.hypot(nx, nz), over
-  if (d > 1e-4) { over = r - d; nx /= d; nz /= d } // dehors : vers la pelote
-  else if (hx / 2 - Math.abs(lx) < hz / 2 - Math.abs(lz)) { nx = Math.sign(lx) || 1; nz = 0; over = r + hx / 2 - Math.abs(lx) } // dedans
-  else { nx = 0; nz = Math.sign(lz) || 1; over = r + hz / 2 - Math.abs(lz) }
-  if (over <= 0) return
-  // on repasse en repère du monde, et l'objet s'écarte (la pelote, elle, suit son fil)
-  const wx = c * nx + s * nz, wz = -s * nx + c * nz
-  p.x -= wx * over; p.z -= wz * over
-}
-function separate() {
-  const P = items.map((o, i) => (i === 4 ? { x: o.holder.position.x, z: o.holder.position.z } : { x: o.base.x, z: o.base.z }))
-  const on = items.map((o, i) => o.holder.visible && !o.stored && (i === 4 || o.base.y < 0.35))
-  const B = bagDisc()
-  for (let it = 0; it < 4; it++) {
-    for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) {
-      if (!on[i] || !on[j]) continue
-      if (j === 4) { pushFromBall(i, P[i], P[4]); continue }
-      const dx = P[j].x - P[i].x, dz = P[j].z - P[i].z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] + FOOT[j] - d
-      if (over <= 0) continue
-      const wi = i === 4 ? 0 : 1, wj = j === 4 ? 0 : 1, w = wi + wj || 1
-      P[i].x -= (dx / d) * over * (wi / w); P[i].z -= (dz / d) * over * (wi / w)
-      P[j].x += (dx / d) * over * (wj / w); P[j].z += (dz / d) * over * (wj / w)
-    }
-    for (let i = 0; i < 4; i++) {
-      if (!on[i] || items[i].exiting) continue
-      const dx = P[i].x - B.x, dz = P[i].z - B.z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] * 0.7 + B.r - d
-      if (over > 0) { P[i].x += (dx / d) * over; P[i].z += (dz / d) * over }
-    }
+// la pelote tombe de l'ouverture du sac : elle part de la bouche (en hauteur), tombe, rebondit de plus en plus bas
+// et finit de rouler jusqu'à l'endroit où le fil sort de dessous le sac. Elle ne suit pas encore le fil.
+async function dropPelote(o, mouth) {
+  const s0 = thread.userData.curve.getPointAt(threadT0), G = 8, E = 0.45
+  const from = V(mouth.x, 0, mouth.z), to = V(s0.x, 0, s0.z), y0 = Math.max(0.35, mouth.y - 0.3)
+  // les rebonds, calculés d'avance : une chute libre, puis des vols de plus en plus courts
+  const segs = []; let T = Math.sqrt((2 * y0) / G), v = G * T * E
+  const fall = T
+  while (v > 0.45) { const d = (2 * v) / G; segs.push({ t0: T, d, v }); T += d; v *= E }
+  const heightAt = (t) => {
+    if (t <= fall) return y0 - 0.5 * G * t * t
+    const sg = segs.find((q) => t < q.t0 + q.d); if (!sg) return 0
+    const u = t - sg.t0; return sg.v * u - 0.5 * G * u * u
   }
-  items.forEach((o, i) => { if (i !== 4 && o.holder.visible) o.holder.position.set(P[i].x, o.base.y, P[i].z) })
+  o.holder.rotation.set(0, 0, 0)
+  const prev = from.clone(), p = V(0, 0, 0)
+  // elle sort de l'ouverture en glissant vers la droite, puis ralentit en roulant (l'horizontale freine, la hauteur suit la gravité)
+  const ms = Math.max(900, T * 1000 + 250), tt = ms / 1000
+  await tween(ms, (e) => {
+    const t = Math.min(T, e * tt), k = 1 - (1 - Math.min(1, t / T)) ** 2.2
+    p.set(from.x + (to.x - from.x) * k, Math.max(0, heightAt(t)), from.z + (to.z - from.z) * k)
+    o.holder.scale.setScalar(0.42 + 0.38 * Math.min(1, t / 0.45))
+    rollStep(o, p, prev, true)
+  }, linear)
+  o.holder.position.y = 0
 }
 
-// La pelote (comme dans ton dossier) sort du sac renversé et roule sur le sol jusqu'à sa place, en laissant traîner
-// le fil derrière elle : il part du sac (relié à l'ouvrage) et passe près de chaque objet, dans l'ordre des chapitres.
+// ---------------------------------------------------------------- la pelote roule en déroulant le fil
+// Elle sort du sac renversé, roule jusqu'au bout libre du fil, puis le long de la courbe (le fil se pose derrière elle),
+// passe par-dessus les objets que le fil croise, et se pose à sa place : le fil rentre dedans.
 let rolling = false
-const rollAxis = V(0, 0, 0), rollQ = new THREE.Quaternion()
+const rollAxis = V(0, 0, 0), rollQ = new THREE.Quaternion(), _q = V(0, 0, 0)
+// un point du fil, adouci : moyenne de quelques points voisins (la pelote ne suit pas les virages serrés à la lettre)
+function smoothAt(curve, t, out) {
+  out.set(0, 0, 0); let n = 0
+  for (let k = -3; k <= 3; k++) { const u = Math.min(0.999, Math.max(0, t + k * 0.003)); out.add(curve.getPointAt(u, _q)); n++ }
+  return out.multiplyScalar(1 / n)
+}
+// quand le fil passe sous un objet, la pelote monte dessus en douceur (rampe) au lieu de le pousser ou de le traverser
+function ballLift(p) {
+  const r = pelote.userData.r * items[4].holder.scale.x; let y = 0
+  for (let i = 0; i < 4; i++) {
+    const o = items[i]; if (!o.holder.visible || o.stored) continue
+    const [hx, , hz] = LAYOUT[i].hit, ry = o.holder.rotation.y, c = Math.cos(ry), s = Math.sin(ry)
+    const dx = p.x - o.holder.position.x, dz = p.z - o.holder.position.z, lx = c * dx - s * dz, lz = s * dx + c * dz
+    const d = Math.hypot(lx - Math.max(-hx / 2, Math.min(hx / 2, lx)), lz - Math.max(-hz / 2, Math.min(hz / 2, lz)))
+    const k = 1 - Math.min(1, Math.max(0, d / (r * 1.2)))
+    y = Math.max(y, k * k * (3 - 2 * k) * o.h * o.holder.scale.x)
+  }
+  return y
+}
 // fait rouler la pelote d'un point à l'autre : elle tourne d'autant qu'elle avance
-function rollStep(o, p, prev) {
-  const d = p.clone().sub(prev), dist = d.length(), r = o.model.userData.r * o.holder.scale.x
+function rollStep(o, p, prev, keepY = false) {
+  if (!keepY) p.y = ballLift(p)
+  const d = p.clone().sub(prev); if (keepY) d.y = 0 // (en l'air, elle ne tourne que de ce qu'elle avance au sol)
+  const dist = d.length(), r = o.model.userData.r * o.holder.scale.x
   if (dist > 1e-5) { rollAxis.set(d.z, 0, -d.x).normalize(); rollQ.setFromAxisAngle(rollAxis, dist / r); o.model.userData.ball.quaternion.premultiply(rollQ) }
   o.holder.position.copy(p); prev.copy(p)
 }
 async function rollPelote(o) {
   const { curve, setLaid, setWound } = thread.userData
-  const p0 = o.holder.position.clone(), s0 = curve.getPointAt(0), prev = p0.clone(), p = V(0, 0, 0), s1 = o.holder.scale.x
+  const p0 = o.holder.position.clone(), s0 = curve.getPointAt(threadT0), prev = p0.clone(), p = V(0, 0, 0), s1 = o.holder.scale.x
   p0.y = 0
   setWound(0); setLaid(0); thread.userData.endOff.set(0, 0, 0); thread.visible = true; rolling = true
   o.holder.rotation.set(0, 0, 0); o.holder.position.y = 0
   // elle sort du sac en roulant jusqu'au début du fil
-  await tween(450, (e) => {
+  await tween(300, (e) => {
     o.holder.scale.setScalar(s1 + (1 - s1) * e)
     rollStep(o, p.set(p0.x + (s0.x - p0.x) * e, 0, p0.z + (s0.z - p0.z) * e), prev)
-  }, easeOut); if (skipped) return
+  }, easeOut)
   // puis le long du fil, qui apparaît derrière elle
   const END = 0.975
-  await tween(5200, (e) => {
-    const t = e * END
-    p.copy(curve.getPointAt(t)); p.y = 0
+  await tween(1900, (e) => { // (vite : le fil doit être déroulé avant que les derniers objets aient fini de tomber)
+    const t = threadT0 + e * (END - threadT0)
+    smoothAt(curve, t, p); p.y = 0
     rollStep(o, p, prev)
     setLaid(t)
-  }, easeInOut); if (skipped) return
+  }, easeInOut)
   // les derniers centimètres : elle se pose à sa place, le fil rentre dedans
   const L = LAYOUT[4], pa = o.holder.position.clone()
   await tween(500, (e) => {
@@ -395,47 +484,21 @@ async function rollPelote(o) {
   rolling = false
 }
 
-function skipIntro() {
-  if (state !== 'intro' || !logo) return // (pas encore construit)
-  skipped = true
-  tweens.clear()
-  ui.showPop(false)
-  floor.material.opacity = 0.13; ground.material.opacity = 1
-  logo.visible = false
-  bag.visible = true; bag.scale.setScalar(BAG_S); bag.userData.body.scale.z = 0.7; bag.userData.sway.value = 0; bagTip(BAG_TIP)
-  person.visible = true; person.scale.setScalar(PERSON_S); person.userData.state.kick = 0; life.group.visible = true; rame.group.visible = true
-  items.forEach((o, i) => {
-    const L = LAYOUT[i]
-    o.holder.visible = true; o.holder.position.set(L.x, 0, L.z); o.holder.rotation.set(0, L.ry, 0); o.holder.scale.setScalar(1)
-    o.base.copy(o.holder.position); o.exiting = false; o.stored = false
-  })
-  solid = false
-  thread.visible = true; thread.userData.setWound(0); thread.userData.setLaid(1); rolling = false
-  setPose(poses.over())
-  startExplore()
-}
-
-function startExplore() {
-  state = 'explore'; busy = false
-  ui.showSkip(false); ui.showPop(false)
-  life.start() // les arrêts du train commencent
-  updateHint()
-}
-
 // ---------------------------------------------------------------- les chapitres : ramasser un objet
 const nextIndex = () => items.findIndex((o) => !o.done)
 function updateHint() {
   const n = nextIndex()
-  if (n < 0) { ui.setHint(state === 'packed' ? 'Clique sur le sac pour tout ressortir' : 'Glisse tes affaires dans le sac pour les ranger'); return }
+  if (n < 0) { ui.setHint('Clique sur un objet pour le rouvrir'); return }
   const c = CHAPTERS[n]
   const started = items.some((o) => o.done)
   ui.setHint(started ? `Objet suivant : ${c.label.toLowerCase()}` : `Ramasse ${c.label.toLowerCase()} pour commencer`)
 }
 
 async function openChapter(i) {
-  if (busy || state !== 'explore') return
+  if (busy) return
   busy = true
   ui.setHint(''); ui.tip(null); renderer.domElement.style.cursor = ''
+  colorItem(i) // il se colore dès qu'on le touche
   const o = items[i], ch = CHAPTERS[i], isPhone = i === 3, book = i === 1 ? o.model.userData.book : null
   const mobile = innerWidth < 900
   shift.tx = mobile ? 0 : 0.17; shift.ty = mobile ? 0.3 : 0.02
@@ -443,21 +506,19 @@ async function openChapter(i) {
   const y0 = o.model.position.y
   tween(1100, (e) => {
     o.model.position.y = y0 + (o.lift - y0) * e
-    // le téléphone se retourne autour de sa longueur (un petit saut) et finit penché vers nous
     if (isPhone) { o.model.rotation.set(0.72 * e, 0, Math.PI * e); o.model.position.y += Math.sin(e * Math.PI) * 0.2 }
     if (i === 4) o.model.rotation.y = e * 0.6
   }, easeInOut)
   if (book) book.setSpread(1) // le catalogue s'ouvre
   await fly(poses.focus(i), 1300)
-  if (isPhone) { phoneOn = true; phoneApps.show(ch.cards[0].app) }
-  const n = ch.cards.length
-  ui.setTint(look.tint)
+  if (isPhone) { phoneOn = true; phoneShow(ch.cards[0].app) }
+  ui.setTint(1)
   const r = await ui.playCards(i, (k) => {
-    if (isPhone) { phoneApps.show(ch.cards[k].app); phoneApps.notify(TIMELINE.filter((m) => m.card[0] === i && m.card[1] === k)) }
+    if (isPhone) { phoneShow(ch.cards[k].app); phoneApps.notify(TIMELINE.filter((m) => m.card[0] === i && m.card[1] === k)) }
     if (book) book.setSpread(CAT_SPREADS[k] ?? CAT_SPREADS.at(-1))
   })
   if (book) book.setSpread(0)
-  if (isPhone) { phoneOn = false; phoneApps.stop() }
+  if (isPhone) { phoneOn = false; phoneApps.stop(); phoneToken++; phoneLand = false; const s0 = phoneSpin; tween(600, (e) => { phoneSpin = s0 * (1 - e) }, easeInOut) }
   if (r === 'done') o.done = true
   shift.tx = 0; shift.ty = 0
   tween(1000, (e) => {
@@ -467,7 +528,7 @@ async function openChapter(i) {
   }, easeInOut)
   await fly(poses.over(), 1300)
   // le fil qui se ré-enroule et les textures qui apparaissent se jouent en fond : on peut déjà ramasser l'objet suivant
-  if (r === 'done') rewind().then(nextLook)
+  if (r === 'done') rewind()
   busy = false
   updateHint()
 }
@@ -485,7 +546,7 @@ async function rewind() {
     pk.ball.scale.setScalar(1 + 0.22 * f)
     pk.ball.position.y = pk.r * (1 + 0.22 * f)
   }, easeInOut)
-  if (count === items.length) ui.toast('Tout a repris ses couleurs : la pelote est refermée. Range tes affaires dans le sac, ou rouvre un objet d\'un clic.', 8000)
+  if (count === items.length) ui.toast('Tout a repris ses couleurs : la pelote est refermée. Rouvre un objet d\'un clic.', 8000)
 }
 
 // ---------------------------------------------------------------- survol et clic
@@ -496,129 +557,42 @@ function hitAt(x, y) {
   const hit = ray.intersectObjects(items.filter((o) => o.holder.visible && !o.stored).map((o) => o.hb), false)[0]
   return hit ? hit.object.userData.i : -1
 }
-const floorPlane = new THREE.Plane(V(0, 1, 0), 0)
-function floorAt(x, y) {
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1)
-  ray.setFromCamera(ndc, camera)
-  return ray.ray.intersectPlane(floorPlane, V(0, 0, 0))
-}
-const allDone = () => items.every((o) => o.done)
-let down = null, hover = -1, drag = null
-renderer.domElement.addEventListener('pointerdown', (e) => {
-  down = { x: e.clientX, y: e.clientY, i: state === 'explore' && !busy && allDone() ? hitAt(e.clientX, e.clientY) : -1 }
-})
+let down = null, hover = -1
+renderer.domElement.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY } })
 renderer.domElement.addEventListener('pointerup', (e) => {
-  if (drag) { release(drag); drag = null; down = null; return }
   if (!down) return
   const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null
   if (moved > 8 || busy) return
-  if (state === 'packed') { if (onBag(e.clientX, e.clientY)) respill(); return }
-  if (state !== 'explore') return
   const i = hitAt(e.clientX, e.clientY)
   if (i >= 0) openChapter(i)
 })
 renderer.domElement.addEventListener('pointermove', (e) => {
-  if (down && down.i >= 0 && !drag && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) startDrag(down.i)
-  if (drag) { moveDrag(e.clientX, e.clientY); return }
-  if (state === 'packed' && !busy) { renderer.domElement.style.cursor = onBag(e.clientX, e.clientY) ? 'pointer' : ''; return }
-  if (busy || state !== 'explore') { hover = -1; return }
+  if (busy) { hover = -1; return }
   hover = hitAt(e.clientX, e.clientY)
-  renderer.domElement.style.cursor = hover >= 0 ? (allDone() ? 'grab' : 'pointer') : ''
+  renderer.domElement.style.cursor = hover >= 0 ? 'pointer' : ''
   ui.tip(hover >= 0 ? `${CHAPTERS[hover].label} · ${CHAPTERS[hover].sub}` : null, e.clientX, e.clientY)
 })
 
-// ---------------------------------------------------------------- ranger ses affaires dans le sac
-// Une fois tout lu, on peut attraper les objets et les glisser dans le sac. Tenu, un objet passe AU-DESSUS des
-// autres (il monte juste assez) ; lâché ailleurs, il se pose à côté des autres, sans les traverser.
-const MOUTH_R = 1.1
-const nearBag = (p) => { const m = bagMouth(); return Math.hypot(p.x - m.x, p.z - m.z) < MOUTH_R }
-function startDrag(i) {
-  drag = { i, near: false }; hover = -1; ui.tip(null); ui.setHint('')
-  renderer.domElement.style.cursor = 'grabbing'
-}
-function moveDrag(x, y) {
-  const o = items[drag.i], p = floorAt(x, y)
-  if (!p) return
-  // il passe au-dessus de ce qu'il survole (les autres objets, le sac couché)
-  let under = 0
-  items.forEach((q, j) => { if (j !== drag.i && q.holder.visible && !q.stored && Math.hypot(q.holder.position.x - p.x, q.holder.position.z - p.z) < FOOT[j] + FOOT[drag.i]) under = Math.max(under, q.h) })
-  const B = bagDisc(); if (Math.hypot(B.x - p.x, B.z - p.z) < B.r + FOOT[drag.i]) under = Math.max(under, 0.4)
-  drag.y = Math.max(drag.y ?? 0, under + 0.25)
-  if (!under) drag.y = 0.3
-  o.holder.position.set(p.x, o.holder.position.y + (drag.y - o.holder.position.y) * 0.35, p.z)
-  drag.near = nearBag(p)
-  bag.userData.body.scale.x = drag.near ? 1.06 : 1 // le sac « s'ouvre » quand on l'approche
-  ui.tip(drag.near ? 'Lâche-le dans le sac' : null, x, y)
-}
-async function release({ i, near }) {
-  const o = items[i]
-  ui.tip(null); bag.userData.body.scale.x = 1; renderer.domElement.style.cursor = ''
-  if (near) return putAway(i)
-  // posé ailleurs : on le pousse juste assez pour qu'il ne chevauche rien
-  const p = { x: o.holder.position.x, z: o.holder.position.z }, B = bagDisc()
-  for (let it = 0; it < 8; it++) {
-    items.forEach((q, j) => {
-      if (j === i || !q.holder.visible || q.stored) return
-      const dx = p.x - q.holder.position.x, dz = p.z - q.holder.position.z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] + FOOT[j] - d
-      if (over > 0) { p.x += (dx / d) * over; p.z += (dz / d) * over }
-    })
-    const dx = p.x - B.x, dz = p.z - B.z, d = Math.hypot(dx, dz) || 1e-4, over = FOOT[i] * 0.7 + B.r - d
-    if (over > 0) { p.x += (dx / d) * over; p.z += (dz / d) * over }
-    // ni sur les barres, ni là où les passagers marchent
-    for (const q of life.obstacles) {
-      const ex = p.x - q.x, ez = p.z - q.z, e = Math.hypot(ex, ez) || 1e-4, ov = FOOT[i] + q.r - e
-      if (ov > 0) { p.x += (ex / e) * ov; p.z += (ez / e) * ov }
-    }
-  }
-  const a = o.holder.position.clone()
-  await tween(350, (e) => o.holder.position.set(a.x + (p.x - a.x) * e, a.y * (1 - e), a.z + (p.z - a.z) * e), easeOut)
-  o.base.copy(o.holder.position)
-  updateHint()
-}
-async function putAway(i) {
-  const o = items[i], a = o.holder.position.clone(), s0 = o.holder.scale.x
-  o.stored = true
-  await tween(550, (e) => {
-    const m = bagMouth()
-    o.holder.position.set(a.x + (m.x - a.x) * e, a.y + (m.y - a.y) * e + Math.sin(e * Math.PI) * 0.4, a.z + (m.z - a.z) * e)
-    o.holder.scale.setScalar(s0 * (1 - 0.75 * e))
-  }, easeIn)
-  o.holder.visible = false
-  if (i === 4) thread.visible = false
-  // le sac avale l'objet : un petit sursaut
-  tween(300, (e, k) => { bag.userData.body.scale.z = 0.7 + Math.sin(k * Math.PI) * 0.15 }, linear)
-  if (items.every((q) => q.stored)) packBag()
-  else updateHint()
-}
-// tout est rangé : le sac se relève, plein, à ses pieds ; un clic dessus le renverse à nouveau
-async function packBag() {
-  busy = true; state = 'packed'; ui.setHint('')
-  await wait(350)
-  const { body } = bag.userData
-  fly(poses.person(), 1800) // on va le voir de près : il est à ses pieds
-  await tween(1400, (e) => { bagTip(BAG_TIP * (1 - e)); body.scale.z = 0.7 + 0.6 * e }, easeInOut)
-  busy = false
-  updateHint()
-}
-function onBag(x, y) {
-  ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1)
-  ray.setFromCamera(ndc, camera)
-  return ray.intersectObject(bag, true).length > 0
-}
-async function respill() {
-  busy = true; state = 'spill'; skipped = false; ui.setHint(''); renderer.domElement.style.cursor = ''
-  // la pelote reprend sa taille (le fil va se dérouler à nouveau)
-  const pk = pelote.userData; pk.ball.scale.setScalar(1); pk.ball.position.y = pk.r; wound = 0
-  await wait(300)
-  await spill()
-  startExplore()
-}
-
 // ---------------------------------------------------------------- l'écran du téléphone (HTML recollé sur l'écran 3D)
 let phoneOn = false, phoneOp = 0
+// la vidéo du tuto se regarde en paysage : le téléphone se tourne d'un quart de tour (autour de la normale de son écran,
+// phoneSpin en radians), l'écran HTML disparaît pendant le virage puis revient en plein écran, couché
+let phoneSpin = 0, phoneLand = false, phoneTurning = false, phoneToken = 0
+async function phoneShow(app) {
+  const land = app === 'video', my = ++phoneToken
+  if (land === phoneLand) { phoneApps.show(app); return }
+  phoneLand = land; phoneTurning = true
+  const from = phoneSpin, to = land ? Math.PI / 2 : 0
+  await tween(700, (e) => { if (my === phoneToken) phoneSpin = from + (to - from) * e }, easeInOut)
+  if (my !== phoneToken) return
+  phoneTurning = false
+  phoneApps.show(app)
+}
 const toScreen = (v) => { const p = v.clone().project(camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, z: p.z } }
+const busyTween = () => tweens.size > 0
 function placePhoneScreen(dt) {
-  phoneOp += ((phoneOn ? 1 : 0) - phoneOp) * Math.min(1, dt * 6)
+  phoneOp += ((phoneOn && !phoneTurning ? 1 : 0) - phoneOp) * Math.min(1, dt * (phoneTurning ? 25 : 6))
+  phone.userData.phone.rotation.z = phoneSpin
   const el = phoneApps.el
   if (phoneOp < 0.01) { el.style.display = 'none'; return }
   phone.updateMatrixWorld(true)
@@ -627,9 +601,11 @@ function placePhoneScreen(dt) {
   el.style.display = 'block'
   el.style.opacity = phoneOp.toFixed(3)
   el.style.pointerEvents = phoneOn && !busyTween() ? 'auto' : 'none'
-  el.style.transform = `matrix(${(b.x - a.x) / W},${(b.y - a.y) / W},${(c.x - a.x) / H},${(c.y - a.y) / H},${a.x},${a.y})`
+  // couché (le téléphone a tourné d'un quart de tour vers la gauche), le coin en haut à gauche de l'écran HTML est le coin haut-droit de l'écran 3D
+  const land = el.classList.contains('land')
+  const o = land ? b : a, u = land ? { x: b.x + c.x - a.x, y: b.y + c.y - a.y } : b, w = land ? a : c
+  el.style.transform = `matrix(${(u.x - o.x) / W},${(u.y - o.y) / W},${(w.x - o.x) / H},${(w.y - o.y) / H},${o.x},${o.y})`
 }
-const busyTween = () => tweens.size > 0
 
 // de temps en temps, le téléphone (tombé à l'envers) vibre au sol : deux petites salves, et l'écran caché dessous
 // éclaire le sol autour de lui (une notification), tant qu'on ne l'a pas ouvert
@@ -637,12 +613,12 @@ let nextNotif = 6, notifT = -1
 const BZZ = [[0, 0.45], [0.7, 1.15]] // les salves de vibration (début, fin), en secondes
 function phoneNotif(t, dt) {
   const { halo, buzz, phone: body } = phone.userData
-  if (state !== 'explore' || phoneOn || items[3].done) { halo.material.opacity += (0 - halo.material.opacity) * Math.min(1, dt * 6); buzz.opacity = 0; body.position.x = 0; body.rotation.z = 0; return }
+  if (phoneOn || items[3].done) { halo.material.opacity += (0 - halo.material.opacity) * Math.min(1, dt * 6); buzz.opacity = 0; body.position.x = 0; body.rotation.z = phoneSpin; return }
   if (notifT < 0 && t > nextNotif && !busy) { notifT = t }
   if (notifT >= 0) {
     const k = t - notifT, on = BZZ.some(([a, b]) => k >= a && k < b)
     body.position.x = on ? Math.sin(k * 95) * 0.014 : 0 // bzz
-    body.rotation.z = on ? Math.sin(k * 71) * 0.025 : 0
+    body.rotation.z = phoneSpin + (on ? Math.sin(k * 71) * 0.025 : 0)
     buzz.opacity = on ? 0.85 : Math.max(0, buzz.opacity - dt * 6)
     halo.material.opacity = 0.7 * (k < 0.25 ? k / 0.25 : k < 2.6 ? 1 : Math.max(0, 1 - (k - 2.6) / 0.6))
     if (k > 3.2) { notifT = -1; nextNotif = t + 9 + Math.random() * 6 }
@@ -650,42 +626,32 @@ function phoneNotif(t, dt) {
 }
 
 // ---------------------------------------------------------------- boucle
-let last = performance.now(), trainT = 0
+let last = performance.now()
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now
   items[1]?.model.userData.book.update(dt)
   const t = now / 1000
   stepTweens(now)
-  if (solid) separate()
-  // le train : les taches de soleil des fenêtres glissent lentement vers la gauche, le soleil tourne doucement ;
-  // aux arrêts, le train ralentit (life.speed) et les taches s'arrêtent avec lui
-  trainT += dt * (life ? life.speed : 1)
-  tickSun(trainT)
-  if (life?.group.visible) life.update(t, dt, camera)
-  if (rame?.group.visible) rame.update(t, dt, life ? life.speed : 1, camera)
+  if (solid) separate(dt)
   // l'objet suivant (et l'objet survolé) se soulève un tout petit peu, pour inviter à le ramasser
-  if (state === 'explore') {
-    const n = nextIndex()
-    items.forEach((o, i) => {
-      if ((busy && o.model.position.y > 0.02) || drag?.i === i || o.stored) return
-      const want = (i === hover ? 0.07 : 0) + (i === n && !busy ? 0.04 + Math.sin(t * 2.6) * 0.03 : 0)
-      o.holder.position.y += (want - o.holder.position.y) * Math.min(1, dt * 6)
-    })
-    phoneNotif(t, dt)
-  }
-  // la personne crochète sans s'arrêter
-  if (person?.visible) person.userData.update(t, camera)
-  // le logo flotte (haut, bas, un tout petit balancement)
-  if (logoFloat) { logo.position.y = logoBase + Math.sin(t * 1.3) * 0.07; logo.rotation.z = Math.sin(t * 0.8) * 0.012 }
-  if (pelote) {
-    pelote.userData.ball.rotation.y += dt * 0.15
-    // le bout du fil suit la pelote
-    if (thread.visible && !rolling) thread.userData.endOff.copy(pelote.userData.ball.getWorldPosition(tmpV)).sub(ballRest)
-  }
+  const n = nextIndex()
+  if (introDone) items.forEach((o, i) => {
+    if ((busy && o.model.position.y > 0.02) || (rolling && i === 4) || o.stored) return
+    const want = (i === hover ? 0.07 : 0) + (i === n && !busy ? 0.04 + Math.sin(t * 2.6) * 0.03 : 0)
+    o.holder.position.y += (want - o.holder.position.y) * Math.min(1, dt * 6)
+  })
+  phoneNotif(t, dt)
+  if (rame?.group.visible) rame.update(t, dt, 1, camera)
+  if (person?.visible) person.userData.update(t)
+  // la pelote tourne doucement, et le bout du fil la suit
+  pelote.userData.ball.rotation.y += dt * 0.15
+  if (thread.visible && !rolling) thread.userData.endOff.copy(pelote.userData.ball.getWorldPosition(tmpV)).sub(ballRest)
   // décalage doux de l'image quand une carte s'affiche
   if (Math.abs(shift.tx - shift.x) > 0.0005 || Math.abs(shift.ty - shift.y) > 0.0005) {
     shift.x += (shift.tx - shift.x) * Math.min(1, dt * 4); shift.y += (shift.ty - shift.y) * Math.min(1, dt * 4); applyShift()
   }
+  if (logoFloat) { logo.position.y = logoBase + Math.sin(t * 1.3) * 0.05; logo.rotation.z = Math.sin(t * 0.8) * 0.01 }
+  if (logoOn) logoR.render(logoScene, logoCam)
   camera.lookAt(camTarget)
   if (phoneApps) placePhoneScreen(dt)
   renderer.render(scene, camera)

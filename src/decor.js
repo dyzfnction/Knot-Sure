@@ -196,37 +196,37 @@ export const OUTFITS = [
 // avec un fondu d'une pose à l'autre. Il regarde vers +z (yaw le tourne) ; origin le déplace (repère du passager).
 const SIDES = [-1, 1]
 function seatedPose(t, doze) {
-  const j = { hip: V(0, 0.82, -0.02), neck: V(0, 1.98, 0.06) }
-  j.head = V(0, 2.32, 0.12).add(doze ? V(0.08, -0.05, 0.02) : V(0, Math.sin(t * 0.8) * 0.01, 0))
+  const j = { hip: V(0, 0.82, -0.02), neck: V(0, 2.24, 0.06) }
+  j.head = V(0, 2.47, 0.12).add(doze ? V(0.08, -0.05, 0.02) : V(0, Math.sin(t * 0.8) * 0.01, 0))
   for (const s of SIDES) {
     // les pieds devant la banquette (pas dedans) ; les mains posées AU-DESSUS des cuisses
     j['knee' + s] = V(s * 0.14, 0.86, 0.62); j['foot' + s] = V(s * 0.16, 0.13, 0.6); j['toe' + s] = V(s * 0.17, 0.12, 0.76)
-    j['elb' + s] = V(s * 0.29, 1.45, 0.24); j['hand' + s] = V(s * 0.12, 1.2, 0.48)
+    j['elb' + s] = V(s * 0.29, 1.58, 0.24); j['hand' + s] = V(s * 0.12, 1.24, 0.5)
   }
   return j
 }
 function standPose(t, hold) {
   const sway = Math.sin(t * 1.1) * 0.02
-  const j = { hip: V(sway, 1.62, 0), neck: V(sway * 1.6, 2.78, 0.04) }
-  j.head = j.neck.clone().add(V(0, 0.34, 0.06))
+  const j = { hip: V(sway, 1.8, 0), neck: V(sway * 1.6, 3.12, 0.04) }
+  j.head = j.neck.clone().add(V(0, 0.23, 0.05))
   for (const s of SIDES) {
-    j['knee' + s] = V(s * 0.11, 0.83, 0.05); j['foot' + s] = V(s * 0.14, 0.11, 0.02); j['toe' + s] = V(s * 0.15, 0.1, 0.19)
-    j['elb' + s] = V(s * 0.26, 2.2, 0.04); j['hand' + s] = V(s * 0.24, 1.66, 0.1)
+    j['knee' + s] = V(s * 0.11, 0.93, 0.05); j['foot' + s] = V(s * 0.14, 0.11, 0.02); j['toe' + s] = V(s * 0.15, 0.1, 0.19)
+    j['elb' + s] = V(s * 0.26, 2.5, 0.04); j['hand' + s] = V(s * 0.24, 1.86, 0.1)
   }
   // une main tient la barre, au-dessus de la tête
-  if (hold) { j.elbH = V(hold.x * 0.55, 2.95, hold.z * 0.5 + 0.05); j.hold = hold.clone() }
+  if (hold) { j.elbH = V(hold.x * 0.55, 3.25, hold.z * 0.5 + 0.05); j.hold = hold.clone() }
   return j
 }
 function walkPose(t, ph) {
-  const j = { hip: V(0, 1.68 + Math.cos(ph * 2) * 0.025, 0), neck: V(0, 2.85, 0.07) }
-  j.head = j.neck.clone().add(V(0, 0.34, 0.07))
+  const j = { hip: V(0, 1.8 + Math.cos(ph * 2) * 0.025, 0), neck: V(0, 3.18, 0.07) }
+  j.head = j.neck.clone().add(V(0, 0.23, 0.06))
   for (const s of SIDES) {
     const p = ph + (s > 0 ? 0 : Math.PI), th = 0.42 * Math.sin(p), bend = Math.max(0, -Math.cos(p)) * 0.7
-    j['knee' + s] = j.hip.clone().add(V(s * 0.1, -0.8 * Math.cos(th), 0.8 * Math.sin(th)))
-    j['foot' + s] = j['knee' + s].clone().add(V(s * 0.02, -0.8 * Math.cos(th - bend), 0.8 * Math.sin(th - bend)))
+    j['knee' + s] = j.hip.clone().add(V(s * 0.1, -0.86 * Math.cos(th), 0.86 * Math.sin(th)))
+    j['foot' + s] = j['knee' + s].clone().add(V(s * 0.02, -0.86 * Math.cos(th - bend), 0.86 * Math.sin(th - bend)))
     j['toe' + s] = j['foot' + s].clone().add(V(0, 0, 0.16))
     const a = -0.35 * Math.sin(p)
-    j['elb' + s] = V(s * 0.24, 2.2, 0.04 + Math.sin(a) * 0.3); j['hand' + s] = V(s * 0.27, 1.68, 0.06 + Math.sin(a) * 0.55)
+    j['elb' + s] = V(s * 0.24, 2.5, 0.04 + Math.sin(a) * 0.3); j['hand' + s] = V(s * 0.27, 1.84, 0.06 + Math.sin(a) * 0.55)
   }
   return j
 }
@@ -234,14 +234,18 @@ function walkPose(t, ph) {
 export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked: true })) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body)
   const man = buildMannequin(body)
-  const clothes = dress(K, body, OUTFITS[outfitIndex % OUTFITS.length])
+  const slim = (o) => ({ ...o, build: (o.build ?? 1) * 0.88 }) // des silhouettes plus fines
+  const clothes = dress(K, body, slim(OUTFITS[outfitIndex % OUTFITS.length]))
   // le sac à la main, le sac posé à côté : des images toujours tournées vers nous (des affaires crochetées, en couleurs)
   const bag = new THREE.Group(), side = new THREE.Group(), hat = new THREE.Group(); body.add(bag, side, hat)
   const st = { mode: 'sit', from: null, b: 1, dur: 0.8, origin: V(0, 0, 0), yaw: 0, hold: null, ph: 0, outfit: -1, doze: false }
 
+  // les vêtements ne sont plus affichés : les mannequins sont nus (on garde leur calcul, il donne la place des épaules)
+  const bare = () => body.children.forEach((c) => { if (c.userData.cloth) c.visible = false })
+  bare()
   function setOutfit(i) {
     const o = OUTFITS[i % OUTFITS.length]; st.outfit = i
-    clothes.rebuild(o)
+    clothes.rebuild(slim(o)); bare()
     const use = (m, tex) => { m.visible = !!tex; if (tex) { m.material.map = tex; m.material.needsUpdate = true } }
     for (const grp of [bag, side, hat]) grp.clear()
     if (o.hand) bag.add(tote3D(K, o.hand[1]))
@@ -378,12 +382,12 @@ export function buildTrainLife({ P, S }) {
   // et un troisième, de l'autre côté de la personne (il reste jusqu'au bout du trajet)
   const seatC = mk(4, seatX(-2.3), P.z, 'doze')
   // un petit chat amigurumi, posé sur la banquette entre la personne et son voisin
-  const cat = cat3D(K); cat.scale.setScalar(S); cat.position.set(seatX(1.25), BENCH.seat * S, P.z + 0.02 * S); cat.rotation.y = 0.35; group.add(cat)
+  // (le chat amigurumi est retiré : il n'avait rien à faire là) const cat = cat3D(K); cat.scale.setScalar(S); cat.position.set(seatX(1.25), BENCH.seat * S, P.z + 0.02 * S); cat.rotation.y = 0.35; group.add(cat)
   const holdAt = POLES[1]
   // debout à côté de la barre : sa main gauche la tient (le repère du passager est à l'échelle 1)
   const standBase = V(holdAt.x + 0.4, 0, holdAt.z + 0.3)
   const stander = mk(1, standBase.x, standBase.z, 'stand')
-  const holdLocal = V((holdAt.x - standBase.x) / S, 3.05, (holdAt.z - standBase.z) / S)
+  const holdLocal = V((holdAt.x - standBase.x) / S, 3.45, (holdAt.z - standBase.z) / S)
   stander.userData.go('stand', { hold: holdLocal }); stander.userData.st.b = 1
   let nextOutfit = 3
 
@@ -392,15 +396,17 @@ export function buildTrainLife({ P, S }) {
   // le couloir des places : juste devant la banquette, entre elle et le fil (il passe devant le bout de la paroi)
   const LANE_Z = P.z + 0.62 * S, EXIT_X = 12
   // un déplacement le long d'une ligne brisée (dans le monde), en marchant
-  async function walk(p, pts, sleep) {
-    const u = p.userData, base = p.position
+  let gen = 0 // change quand on annule l'embarquement (les marcheurs en cours s'arrêtent)
+  async function walk(p, pts, sleep, speed = 1.5) {
+    const my = gen, u = p.userData, base = p.position
     u.go('walk', { dur: 0.35 })
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], d = Math.hypot(b.x - a.x, b.z - a.z)
       u.st.yaw = Math.atan2(b.x - a.x, b.z - a.z)
-      const T = d / 1.5
+      const T = d / speed
       for (let e = 0; e < 1;) {
         const dt = await sleep()
+        if (my !== gen) return
         e = Math.min(1, e + dt / T)
         u.st.origin.set((a.x + (b.x - a.x) * e - base.x) / S, 0, (a.z + (b.z - a.z) * e - base.z) / S)
       }
@@ -436,6 +442,48 @@ export function buildTrainLife({ P, S }) {
     u.st.yaw = 0; u.go('stand', { dur: 0.4 }); await wait(0.4)
     u.st.origin.set(0, 0, 0); u.go(Math.random() < 0.5 ? 'sit' : 'doze', { dur: 1.0 })
   }
+  // ---- l'embarquement (au début) : les gens montent par la droite, passent devant la banquette et vont s'asseoir ;
+  // un passant traverse sans s'arrêter, un autre rejoint la barre
+  const passer = mk(3, EXIT_X, LANE_Z, 'stand'); passer.visible = false
+  const R = 9.5 // l'entrée, juste hors de l'image
+  async function board() {
+    const my = ++gen, SPD = 2.6
+    const alive = () => my === gen
+    const arrive = async (p, delay, mode) => {
+      const u = p.userData, seat = V(p.position.x, 0, p.position.z), front = V(seat.x, 0, LANE_Z)
+      p.visible = false; u.go('stand', { hold: null, dur: 0.01 }); u.st.origin.set((R - seat.x) / S, 0, (LANE_Z - seat.z) / S)
+      await wait(delay); if (!alive()) return
+      p.visible = true
+      await walk(p, [V(R, 0, LANE_Z), front], sleep, SPD); if (!alive()) return
+      u.st.yaw = 0; u.go('stand', { dur: 0.4 }); await wait(0.4); if (!alive()) return
+      u.st.origin.set(0, 0, 0); u.go(mode, { dur: 1.0 })
+    }
+    const toPole = async (delay) => {
+      const u = stander.userData, here = V(standBase.x, 0, standBase.z)
+      u.go('stand', { hold: null, dur: 0.01 }); u.st.origin.set((R - here.x) / S, 0, 0); stander.visible = false
+      await wait(delay); if (!alive()) return
+      stander.visible = true
+      await walk(stander, [V(R, 0, here.z), here], sleep, SPD); if (!alive()) return
+      u.st.yaw = 0; u.st.origin.set(0, 0, 0); u.go('stand', { hold: holdLocal, dur: 0.7 })
+    }
+    const cross = async (delay) => { // un passant traverse devant la banquette, de droite à gauche, et sort de l'image
+      const u = passer.userData
+      u.go('stand', { dur: 0.01 }); u.st.origin.set((R - passer.position.x) / S, 0, 0); passer.visible = false
+      await wait(delay); if (!alive()) return
+      passer.visible = true
+      await walk(passer, [V(R, 0, LANE_Z - 0.3), V(-14, 0, LANE_Z - 0.3)], sleep, SPD - 0.3)
+      passer.visible = false
+    }
+    await Promise.all([arrive(seatB, 0.4, 'doze'), arrive(seatA, 1.0, 'sit'), toPole(0), cross(1.2)])
+  }
+  // tout le monde à sa place d'un coup (quand on passe l'intro)
+  function settle() {
+    gen++
+    for (const [p, mode] of [[seatA, 'sit'], [seatB, 'doze'], [seatC, 'doze']]) { const u = p.userData; p.visible = true; u.st.yaw = 0; u.st.origin.set(0, 0, 0); u.go(mode, { dur: 0.01 }); u.st.b = 1 }
+    const u = stander.userData; stander.visible = true; u.st.yaw = 0; u.st.origin.set(0, 0, 0); u.go('stand', { hold: holdLocal, dur: 0.01 }); u.st.b = 1
+    passer.visible = false
+  }
+  life.board = board; life.settle = settle
   let k = 0, stopIn = 0
   async function stops() {
     for (;;) {
@@ -453,7 +501,7 @@ export function buildTrainLife({ P, S }) {
   life.start = () => { if (!started) { started = true; stops() } }
   life.stopSoon = () => { stopIn = 0 } // (pour essayer)
   life.update = (t, dt, camera) => {
-    for (const p of [seatA, seatB, seatC, stander]) p.userData.update(t, dt, camera)
+    for (const p of [seatA, seatB, seatC, stander, passer]) p.userData.update(t, dt, camera)
     const w = waiters.splice(0); for (const r of w) r(dt)
   }
   // les zones où l'on ne pose rien (les barres, la place debout, l'allée de la sortie)

@@ -41,7 +41,7 @@ export async function buildLogo(url) {
   const art = new THREE.Group() // en unités du SVG (y retourné) : x, -y, z
   art.scale.setScalar(s); art.position.set(-cxu * s, cyu * s, 0)
   g.add(art)
-  const line = 0.011 / s
+  const line = 0.0075 / s, SOFT_LINE = '#231b1d' // le trait : la même encre que le contour du bouton « Commencer » (--ink)
   // une forme plate extrudée, aux bords arrondis. La face avant garde exactement le dessin du SVG
   // (un biseau qui rentre dans la forme replie la face avant du E sur ses creux : le biseau déborde donc de size unités)
   const flat = (shapes, z0, z1, bevel, curveSegments = 12, size = Math.min(bevel, 2)) => {
@@ -53,12 +53,12 @@ export async function buildLogo(url) {
   const add = (geo, mat, rev, withLine = true) => {
     const m = new THREE.Mesh(geo, mat); m.castShadow = true
     m.receiveShadow = true
-    if (withLine) outline(m, line, { reveal: rev })
+    if (withLine) outline(m, line, { reveal: rev, color: SOFT_LINE })
     art.add(m); return m
   }
   // Le logo : toutes les lettres crochetées en noir (bombées), et le O est la pelote du dossier.
   const shapes = lettersShapes
-  const black = K.ink('#1c1718', { rough: 1, reveal: revText })
+  const black = K.ink('#231b1d', { rough: 1, reveal: revText }) // la couleur du contour du bouton (--ink dans style.css)
   const letters = add(flat(shapes, ...L.z.letters, 6, 10, 1.8), black, revText)
 
   // --- O : la pelote du dossier : une boule noire ronde, alignée sur KNOT, entourée de quelques tours de fil
@@ -70,7 +70,7 @@ export async function buildLogo(url) {
   // (crochetée en noir, comme les autres lettres)
   const core = new THREE.Mesh(new THREE.SphereGeometry(B.r, 48, 32), black)
   core.rotation.x = Math.PI / 2 // son pôle face à nous : les fins traits clairs dessinent des arcs autour du centre
-  core.castShadow = true; core.receiveShadow = true; outline(core, line, { keep: true }); ball.add(core)
+  core.castShadow = true; core.receiveShadow = true; outline(core, line, { keep: true, color: SOFT_LINE }); ball.add(core)
   // des tours de fil qui se croisent sur la boule (comme la pelote du projet)…
   const wind = black // (les tours de fil : crochetés en noir, comme les lettres)
   for (let i = 0; i < 20; i++) {
@@ -588,37 +588,59 @@ function numberTex(n, band) {
     c.fillStyle = '#5e544d'; c.font = '600 40px "Sour Gummy", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 78, h / 2 + 2)
   })
 }
-function buildBench() {
+// Le point tunisien (point simple) : chaque maille est une petite barre verticale, et le rang de retour fait une chaînette
+// horizontale entre les rangs. 8 × 8 mailles par motif, qui se répète.
+function tunisianTex(hex) {
+  const base = new THREE.Color(hex), N = 8, cs = 32, rnd = seeded(hex.length * 31 + parseInt(hex.slice(1), 16) % 997)
+  const col = (k) => `#${base.clone().multiplyScalar(k).getHexString()}`
+  return repeat(canvasTex(N * cs, N * cs, (g) => {
+    g.fillStyle = col(0.72); g.fillRect(0, 0, N * cs, N * cs) // le fond, entre les mailles
+    g.lineCap = 'round'
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const x = c * cs + cs / 2, y = r * cs, j = 0.94 + rnd() * 0.12
+      // la barre verticale : une boucle de fil, plus claire en haut à gauche (la lumière)
+      g.strokeStyle = col(0.98 * j); g.lineWidth = cs * 0.46
+      g.beginPath(); g.moveTo(x - cs * 0.02, y + cs * 0.3); g.lineTo(x + cs * 0.02, y + cs * 0.78); g.stroke()
+      g.strokeStyle = col(1.12 * j); g.lineWidth = cs * 0.14
+      g.beginPath(); g.moveTo(x - cs * 0.1, y + cs * 0.32); g.lineTo(x - cs * 0.07, y + cs * 0.68); g.stroke()
+      // le rang de retour : une chaînette, de petites boucles couchées
+      g.strokeStyle = col(0.86 * j); g.lineWidth = cs * 0.2
+      g.beginPath(); g.ellipse(x, y + cs * 0.12, cs * 0.36, cs * 0.1, 0, 0, TAU); g.stroke()
+    }
+  }), 1, 1)
+}
+// des coordonnées de texture « vues de la face la plus proche » : la maille garde la même taille partout (size : un motif)
+function boxUV(geo, size) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i)), x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    if (ay >= ax && ay >= az) uv.setXY(i, x / size, z / size)
+    else if (ax >= az) uv.setXY(i, z / size, y / size)
+    else uv.setXY(i, x / size, y / size)
+  }
+  uv.needsUpdate = true
+  return geo
+}
+export function buildBench() {
   const K = kit({ cro: 1, tint: 1, inked: true })
   const g = new THREE.Group(), line = 0.005, L = BENCH.x1 - BENCH.x0, mid = (BENCH.x0 + BENCH.x1) / 2
-  // la banquette, en gris clay (style de sa référence) : la couleur vient des coussins au crochet
-  const seatMat = K.ink('#cfb495', { rough: 0.9 }), backMat = K.ink('#c4a685', { rough: 0.9 })
-  const baseMat = K.ink('#b0906f', { rough: 0.9 })
+  // la banquette, recouverte de crochet tunisien (point simple), dans ses tons beige-caramel
+  const T = 0.5 // un motif de 8 mailles : 0,5 (une maille ≈ 6 cm, banquette à l'échelle 1)
+  const seatMat = K.ink('#ffffff', { map: tunisianTex('#cfb495'), rough: 1 }), backMat = K.ink('#ffffff', { map: tunisianTex('#c4a685'), rough: 1 })
+  const baseMat = K.ink('#ffffff', { map: tunisianTex('#b0906f'), rough: 1 })
   // le socle, sous les places
   const D = BENCH.front - BENCH.back
-  g.add(place(new THREE.Mesh(rbox(L - 0.1, BENCH.seat - 0.17, D - 0.12, 0.04), baseMat), mid, (BENCH.seat - 0.17) / 2, (BENCH.front + BENCH.back) / 2 - 0.06, line))
+  g.add(place(new THREE.Mesh(boxUV(rbox(L - 0.1, BENCH.seat - 0.17, D - 0.12, 0.04), T), baseMat), mid, (BENCH.seat - 0.17) / 2, (BENCH.front + BENCH.back) / 2 - 0.06, line))
   // l'assise
-  g.add(place(new THREE.Mesh(rbox(L, 0.18, D, 0.07), seatMat), mid, BENCH.seat - 0.09, (BENCH.front + BENCH.back) / 2, line))
+  g.add(place(new THREE.Mesh(boxUV(rbox(L, 0.18, D, 0.07), T), seatMat), mid, BENCH.seat - 0.09, (BENCH.front + BENCH.back) / 2, line))
   // le dossier, un peu penché en arrière
   const H = BENCH.top - BENCH.seat
   const back = new THREE.Group(); back.position.set(mid, BENCH.seat, BENCH.back + 0.09); back.rotation.x = -0.12; g.add(back)
-  back.add(place(new THREE.Mesh(rbox(L, H, 0.2, 0.08), backMat), 0, H / 2, 0, line))
+  back.add(place(new THREE.Mesh(boxUV(rbox(L, H, 0.2, 0.08), T), backMat), 0, H / 2, 0, line))
   // la barre de maintien, tout en haut du dossier, sur ses petits pieds
   const metal = K.ink(POLE_COLS[0], { rough: 0.45 }) // la barre du dossier : gris clair, comme les barres du train
   const rail = place(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, L - 0.4, 12), metal), 0, H + 0.12, 0.05, 0.004); rail.rotation.z = Math.PI / 2; back.add(rail)
   for (const x of [-L / 2 + 0.4, -L / 4, 0, L / 4, L / 2 - 0.4]) back.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8), metal), x, H + 0.05, 0.05, 0.004))
-  // les numéros des places : en haut du dossier, et sur le devant du socle
-  const zBase = (BENCH.front + BENCH.back) / 2 - 0.06 + (D - 0.12) / 2
-  SEATS.forEach((x, i) => {
-    const tex = numberTex(31 + i, '#a39b92')
-    const tag = place(new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.146), K.ink('#ffffff', { map: tex, rough: 1 })), x - mid, H - 0.16, 0.105, 0.003); back.add(tag)
-    g.add(place(new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.112), K.ink('#ffffff', { map: tex, rough: 1 })), x, 0.36, zBase + 0.004, 0.003))
-  })
-  // des coussins au crochet (granny squares), posés contre le dossier
-  ;[[-1.75, 0, 0.2], [1.1, 2, -0.15], [3.3, 4, 0.1]].forEach(([x, p, tw]) => {
-    const c = place(new THREE.Mesh(softSquare(0.27, 0.1), K.ink('#ffffff', { map: grannyTex(GRANNY_PALETTES[p], 30 + p), rough: 1 })), x, BENCH.seat + 0.33, BENCH.back + 0.3, 0.006)
-    c.rotation.set(-0.3, tw, tw * 0.5); g.add(c)
-  })
   g.traverse((o) => { o.castShadow = false }) // pas de grande ombre grise sur le sol
   g.userData.kit = K
   return g
@@ -671,10 +693,11 @@ function drape(s, drop, rb) {
   }
 }
 
-export function buildPerson() {
+// options : bench (sa propre banquette, ou non s'il y en a déjà une dans la scène), ballX (où est posée sa pelote, sur la banquette)
+export function buildPerson({ bench: withBench = true, ballX = -0.85 } = {}) {
   // ses affaires à elle (son ouvrage, sa pelote, son crochet) sont en couleurs dès le départ, comme la déco
   const K = kit({ cro: 1, tint: 1, inked: true }), g = new THREE.Group()
-  const bench = buildBench(); g.add(bench)
+  if (withBench) g.add(buildBench())
   // le corps : un des mannequins de sa référence (« La promenade des persos »), sans vêtements
   const body = new THREE.Group(); g.add(body)
   const man = buildMannequin(body)
@@ -687,7 +710,7 @@ export function buildPerson() {
   const sq = place(new THREE.Mesh(softSquare(0.25, 0.03, drape(0.25, 0.1, 0.07)), K.ink('#ffffff', { map: grannyTex(GRANNY_PALETTES[0], 8), rough: 1 })), 0, 0, 0, 0.008)
   work.add(sq)
   // sa pelote, posée sur la banquette à sa gauche ; le fil remonte jusqu'à sa main gauche (qui le tient tendu)
-  const yarn = K.ink('#ffffff', { map: woolTex(PASTEL.ecru, 11), rough: 1 }), BR = 0.15, ballAt = V(-0.85, BENCH.seat + BR, 0.05)
+  const yarn = K.ink('#ffffff', { map: woolTex(PASTEL.ecru, 11), rough: 1 }), BR = 0.15, ballAt = V(ballX, BENCH.seat + BR, 0.05)
   const ball = place(new THREE.Mesh(new THREE.SphereGeometry(BR, 28, 20), yarn), ballAt.x, ballAt.y, ballAt.z, 0.006)
   ball.rotation.set(0.6, 0.4, 0.2); g.add(ball)
   const hook = new THREE.Group(); body.add(hook)
@@ -698,8 +721,9 @@ export function buildPerson() {
   const state = { kick: 0 }
   // ses vêtements : son pull en granny squares (soleil et lune), un pantalon en velours caramel, des chaussures bordeaux
   const clothes = dress(K, body, { top: 'granny', build: 1.0, fit: 'wide', pants: '#9a6a45', shoes: PAL.bordeaux })
-  const J = { hip: V(0, 0.82, -0.02), neck: V(0, 1.98, 0.1), head: V(0, 2.32, 0.15) }
-  const fromBall = new THREE.CatmullRomCurve3([ballAt.clone().add(V(0.05, BR * 0.7, 0.03)), V(-0.55, BENCH.seat + 0.03, 0.25), V(-0.32, 0.96, 0.5), WORK.clone().add(LEFT)])
+  body.children.forEach((c) => { if (c.userData.cloth) c.visible = false }) // (mannequin nu : plus de vêtements)
+  const J = { hip: V(0, 0.82, -0.02), neck: V(0, 2.24, 0.1), head: V(0, 2.47, 0.15) } // (buste allongé : plus grande, plus élancée)
+  const fromBall = new THREE.CatmullRomCurve3([ballAt.clone().add(V(0.05, BR * 0.7, 0.03)), V((ballX - 0.32) / 2, BENCH.seat + 0.03, 0.25), V(-0.32, 0.96, 0.5), WORK.clone().add(LEFT)])
   const strand = new THREE.Mesh(new THREE.TubeGeometry(fromBall, 40, 0.011, 5), K.ink(PASTEL.ecru, { rough: 1 })); g.add(strand)
   function update(t, camera) {
     // crocheter : la main droite fait une petite boucle rapide (piquer, jeter le fil, tirer), la gauche tient l'ouvrage
@@ -755,16 +779,17 @@ export function buildThread(points) {
   // on ne montre que le fil entre wound et laid (en part de sa longueur, depuis le bout libre) :
   //  - laid : jusqu'où la pelote l'a déjà déposé en roulant (au début, elle roule depuis le bout libre)
   //  - wound : la part déjà ré-enroulée (0 = tout le fil est déroulé, 1 = tout est dans la pelote)
-  let wound = 0, laid = 1
+  let wound = 0, laid = 1, start = 0 // start : là où le fil sort de dessous le sac (avant, il est caché dessous)
   const clamp01 = (f) => Math.min(1, Math.max(0, f))
   const span = () => {
-    const a = Math.floor(wound * SEG) * RAD * 6, b = Math.floor(laid * SEG) * RAD * 6
+    const a = Math.floor(Math.max(wound, start) * SEG) * RAD * 6, b = Math.floor(laid * SEG) * RAD * 6
     geo.setDrawRange(a, Math.max(0, b - a)); line.geometry.setDrawRange(a, Math.max(0, b - a))
     mesh.visible = wound < 0.999 && laid > 0.001
   }
   const setWound = (f) => { wound = clamp01(f); span() }
   const setLaid = (f) => { laid = clamp01(f); span() }
-  g.userData = { kit: K, curve, setWound, setLaid, endOff: vtx.uniforms.uEndOff.value }
+  const setStart = (f) => { start = clamp01(f); span() }
+  g.userData = { kit: K, curve, setWound, setLaid, setStart, endOff: vtx.uniforms.uEndOff.value }
   return g
 }
 

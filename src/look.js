@@ -128,14 +128,17 @@ const STITCH_DRAW = /* glsl */ `
   vec3 doodle = mix(vec3(1.0), ST_INK, mix(flatInk, inkv, near));
 
   // --- couleur : la maille serrée en relief (un montant, une boucle couchée), contour teinté
-  vec3 edgeC = mix(col, ST_INK, 0.58), lightC = mix(col, vec3(1.0), 0.4);
-  vec3 c = mix(col, ST_INK, 0.32);                                           // le creux entre les mailles
+  // l'encre des mailles suit la couleur : jamais plus claire qu'elle (sinon un fil très foncé, comme le logo, vire au gris),
+  // et le reflet est plus discret sur un fil foncé (sur un fil clair, comme le sac, rien ne change)
+  vec3 ink = min(ST_INK, col * 0.5);
+  vec3 edgeC = mix(col, ink, 0.58), lightC = mix(col, vec3(1.0), 0.08 + 0.32 * smoothstep(0.05, 0.45, lum));
+  vec3 c = mix(col, ink, 0.32);                                              // le creux entre les mailles
   float lean = (mod(cell.y, 2.0) > 0.5 ? 1.0 : -1.0) * ST_W * 0.07;
   vec2 ma = vec2(ST_W * 0.5 - lean, -ST_H * 0.05), mb = vec2(ST_W * 0.5 + lean, ST_H * 0.65);
   float wm = ST_W * 0.42, ew = max(0.9 * pxs, ST_W * 0.08);
   float dmc = stSeg(lp, ma, mb);
   c = mix(c, edgeC, stLine(dmc, wm + ew));
-  c = mix(c, mix(col, ST_INK, 0.1), stLine(dmc, wm));
+  c = mix(c, mix(col, ink, 0.1), stLine(dmc, wm));
   c = mix(c, lightC, stLine(stSeg(lp + vec2(wm * 0.2, 0.0), ma, mb), wm * 0.25) * stLine(dmc, wm));
   vec2 q2 = lp - vec2(ST_W * 0.5, ST_H * 0.7);
   float dl = stEllipse(q2, vec2(ST_W * 0.5, ST_W * 0.24));
@@ -143,7 +146,7 @@ const STITCH_DRAW = /* glsl */ `
   c = mix(c, edgeC, stLine(abs(dl), wl + ew));
   c = mix(c, col, stLine(abs(dl), wl));
   c = mix(c, lightC, stLine(abs(stEllipse(q2 - vec2(0.0, wl * 0.2), vec2(ST_W * 0.5, ST_W * 0.24))), wl * 0.25) * stLine(abs(dl), wl));
-  c = mix(mix(col, ST_INK, 0.2), c, near);
+  c = mix(mix(col, ink, 0.2), c, near);
 
   vec3 drawn = stDrawn(lum, diffuseColor.rgb);
 

@@ -79,8 +79,14 @@ export class UI {
     this.sewn = new Set() // cartes passées : leur bouton est cousu
 
     // --- pop-up d'accueil
-    this.pop = el('div', 'pop', `<p>Venez découvrir le crochet</p><button class="btn">Commencer</button>`)
-    this.pop.querySelector('button').addEventListener('click', () => { this.pop.classList.remove('show'); h.onStart() })
+    // pas de bouton « Commencer » : un bouton à coudre, comme ceux des cartes ; on clique, le fil le coud en croix, et c'est parti
+    this.pop = el('div', 'pop', `<p>Venez découvrir le crochet</p><button class="start" aria-label="Commencer">${BUTTON}</button>`)
+    const startBtn = this.pop.querySelector('.start')
+    startBtn.addEventListener('click', () => {
+      if (startBtn.classList.contains('sewn')) return
+      startBtn.classList.add('sewn')
+      setTimeout(() => { this.pop.classList.remove('show'); h.onStart() }, RM ? 100 : 950)
+    })
     this.skip = el('button', 'skip', 'Passer l’intro')
     this.skip.addEventListener('click', () => h.onSkip())
 
