@@ -7,18 +7,21 @@
 import * as THREE from 'three'
 import { TAU, canvasTex, repeat, rr, seeded, granny, stitches } from './draw.js'
 
-export const INK = '#231b1d'
+export const INK = '#6d6058' // le trait des bonshommes (plus d'encre noire : style clay)
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const UP = V(0, 1, 0)
-const HULL = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide })
+// le contour d'un vêtement : une teinte plus foncée de sa couleur (ton sur ton), pas de noir
+const hulls = new Map(), tc = new THREE.Color()
+export const hull = (col = INK, k = 0.66) => { const key = col + k; if (!hulls.has(key)) hulls.set(key, new THREE.MeshBasicMaterial({ color: tc.set(col).multiplyScalar(k).clone(), side: THREE.BackSide })); return hulls.get(key) }
+const HULL = hull(INK, 1)
 const GEO = { tube: new THREE.CylinderGeometry(1, 1, 1, 20, 1, true).translate(0, 0.5, 0), ball: new THREE.SphereGeometry(1, 20, 14) }
 
 // ------------------------------------------------------------------ un membre habillé (manche, jambe de pantalon…)
 // un tube aux bouts arrondis, et sa coque d'encre (w = l'épaisseur du trait)
-export function cloth(r, mat, w = 0.02) {
+export function cloth(r, mat, w = 0.02, hm = HULL) {
   const m = new THREE.Group(), parts = []
-  for (const [rad, mt] of [[r, mat], [r + w, HULL]]) {
+  for (const [rad, mt] of [[r, mat], [r + w, hm]]) {
     const t = new THREE.Mesh(GEO.tube, mt), a = new THREE.Mesh(GEO.ball, mt), b = new THREE.Mesh(GEO.ball, mt)
     a.scale.setScalar(rad); b.scale.setScalar(rad); m.add(t, a, b); parts.push({ t, b, rad })
   }
@@ -55,6 +58,8 @@ export const PROF = {
 }
 // la forme du haut de chaque vêtement : largeur (w), épaisseur (d), longueur sous la hanche (below, négatif = court), col ;
 // under = ce qu'on porte dessous (le gilet pêche, court et ouvert, laisse voir un tee-shirt)
+// la couleur principale de chaque haut (pour son contour)
+const MAIN = { apple: '#d9a02a', granny: '#7189ad', peach: '#f29a5f', vest: '#b9a66a', tee: '#e9dcc6' }
 export const SHAPES = {
   apple: { w: 0.28, d: 0.17, below: 0.17, collar: 'crew' },
   granny: { w: 0.32, d: 0.2, below: 0.24, collar: 'roll' },
@@ -62,9 +67,9 @@ export const SHAPES = {
   vest: { w: 0.24, d: 0.16, below: 0.12, collar: 'shirt' },
   tee: { w: 0.225, d: 0.15, below: 0.12, collar: 'tee' },
 }
-export function garment(prof, mat, w = 0.02) {
+export function garment(prof, mat, w = 0.02, hm = HULL) {
   const g = new THREE.Group(), meshes = []
-  for (const [add, mt] of [[0, mat], [w, HULL]]) {
+  for (const [add, mt] of [[0, mat], [w, hm]]) {
     const geo = new THREE.BufferGeometry(), n = (RINGS + 1) * (SEG + 1)
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
     geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
@@ -143,9 +148,9 @@ function hullOf(geo, w) {
   return h
 }
 export const TORSO_LEN = 1.16
-export function torso(mat, shape, bw = 1, w = 0.02) {
+export function torso(mat, shape, bw = 1, w = 0.02, hm = HULL) {
   const g = new THREE.Group(), geo = torsoGeo(TORSO_LEN, shape.w * bw, shape.d * bw, shape.collar, shape.below)
-  g.add(new THREE.Mesh(geo, mat), new THREE.Mesh(hullOf(geo, w), HULL))
+  g.add(new THREE.Mesh(geo, mat), new THREE.Mesh(hullOf(geo, w), hm))
   g.traverse((o) => { o.castShadow = false })
   return g
 }
@@ -294,17 +299,17 @@ export function dress(K, parent, outfit) {
     const add = (m) => { m.userData.cloth = true; parent.add(m); return m }
     const shape = SHAPES[o.top], bw = o.build ?? 1
     bodyW = shape.w * bw
-    parts.top = add(torso(mat('top' + o.top, () => K.ink('#ffffff', { map: topTex(o.top), rough: 1 })), shape, bw))
-    parts.under = shape.under ? add(torso(mat('top' + shape.under, () => K.ink('#ffffff', { map: topTex(shape.under), rough: 1 })), SHAPES[shape.under], bw)) : null
+    parts.top = add(torso(mat('top' + o.top, () => K.ink('#ffffff', { map: topTex(o.top), rough: 1 })), shape, bw, 0.02, hull(MAIN[o.top])))
+    parts.under = shape.under ? add(torso(mat('top' + shape.under, () => K.ink('#ffffff', { map: topTex(shape.under), rough: 1 })), SHAPES[shape.under], bw, 0.02, hull(MAIN[shape.under]))) : null
     const sk = 0.85 + 0.15 * bw, sp = PROF[o.top], lp = PROF[o.fit || 'straight']
     const sl = mat('sl' + o.top, () => K.ink('#ffffff', { map: sleeveTex(o.top), rough: 1 }))
     const pa = mat('pa' + o.pants, () => K.ink('#ffffff', { map: pantsTex(o.pants), rough: 1 }))
     const sh = mat('sh' + o.shoes, () => K.ink(o.shoes, { rough: 0.6 }))
     const mt = mat('mitts', () => K.ink('#ffffff', { map: mittTex(), rough: 1 }))
     for (const s of SIDES) {
-      parts.legs[s] = { leg: add(garment((t) => lp(t) * sk, pa)), shoe: add(cloth(0.05, sh)) }
-      parts.arms[s] = { sleeve: add(garment((t) => sp(t) * sk, sl)) }
-      parts.mitts[s] = o.mitts ? add(cloth(0.064, mt)) : null
+      parts.legs[s] = { leg: add(garment((t) => lp(t) * sk, pa, 0.02, hull(o.pants))), shoe: add(cloth(0.05, sh, 0.02, hull(o.shoes, 0.7))) }
+      parts.arms[s] = { sleeve: add(garment((t) => sp(t) * sk, sl, 0.02, hull(MAIN[o.top]))) }
+      parts.mitts[s] = o.mitts ? add(cloth(0.064, mt, 0.02, hull('#7a4a32'))) : null
     }
   }
   let bodyW = 0.28
@@ -319,7 +324,7 @@ export function dress(K, parent, outfit) {
     for (const s of SIDES) {
       const L = parts.legs[s]
       a.copy(J.hip).addScaledVector(side, s * (0.06 + bodyW * 0.12))
-      setGarment(L.leg, a, J['knee' + s], b.copy(J['knee' + s]).lerp(J['foot' + s], 0.86), fwd)
+      setGarment(L.leg, a, J['knee' + s], b.copy(J['knee' + s]).lerp(J['foot' + s], 0.96), fwd)
       setCloth(L.shoe, J['foot' + s], J['toe' + s])
       const A = parts.arms[s], sh = shoulderOf(J, s, fwd)
       setGarment(A.sleeve, sh, J['elb' + s], b.copy(J['elb' + s]).lerp(J['hand' + s], 0.84), fwd)

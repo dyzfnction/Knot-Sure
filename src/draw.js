@@ -15,7 +15,7 @@ export const PASTEL = {
 }
 // des couleurs douces : les patchs de la banquette ; les barres du train sont noires
 export const SOFT = { sauge: '#bfcfa6', ciel: '#bfd5e8', rose: '#f3c9c3', beurre: '#f5e3a4', lilas: '#d4c8e8', peche: '#f7cba6', creme: '#fbf5ea', menthe: '#c4e3d3', vieuxRose: '#d99a95', brun: '#9a7a66' }
-export const POLE_COLS = ['#2a2426', '#2a2426'] // les barres du train : noires
+export const POLE_COLS = ['#cdb79c', '#cdb79c'] // les barres du train : un beige chaud, uni
 export const GRANNY_PALETTES = [
   [PAL.bordeaux, PAL.rouille, PAL.orange, PAL.moutarde],
   [PAL.prune, PAL.marron, PAL.rouille, PAL.moutarde],

@@ -1,5 +1,5 @@
 // decor.js — la vie du train, en couleurs dès le départ (la palette chaude de l'ancien webdoc), au trait comme le reste :
-// - les barres de maintien, noires et unies ;
+// - les barres de maintien, gris clair et unies ;
 // - la paroi au bout de la banquette et ses panneaux (voiture, places, pictogrammes, sortie, la ligne) ;
 // - les autres passagers : des bonshommes bâtons comme la personne, avec leurs affaires crochetées (bonnet, bob,
 //   écharpe, gilet, tote bag, sac à dos). Certains sont assis, un autre se tient à la barre, et à chaque arrêt
@@ -10,10 +10,11 @@ import * as THREE from 'three'
 import { kit, place } from './look.js'
 import { PAL, TAU, POLE_COLS, canvasTex, rr, seeded, granny, stitches } from './draw.js'
 import { limb, setLimb, BENCH } from './objects.js'
+import { buildMannequin } from './mannequin.js'
 import { dress } from './clothes.js'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
-const INK = '#231b1d'
+const INK = '#5e514a' // (plus d'encre noire : un brun-gris foncé, style clay)
 const ease = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2)
 
 // ------------------------------------------------------------------ les accessoires, dessinés au canvas
@@ -133,7 +134,7 @@ export const OUTFITS = [
   // chacun son gabarit (build : plus ou moins large) et sa coupe de pantalon (fit)
   { top: 'apple', build: 1.12, fit: 'wide', pants: '#56708f', shoes: PAL.bordeaux, hat: ['beanie', [PAL.moutarde, PAL.bordeaux]], hand: ['tote', [PAL.bordeaux, PAL.rouille, PAL.orange, PAL.moutarde]] },
   { top: 'peach', build: 0.88, fit: 'flare', pants: '#efe2cf', shoes: PAL.rouille, hat: ['newsboy', ['#7c8a3c', '#5b4a22']], mitts: true },
-  { top: 'vest', build: 0.95, fit: 'slim', pants: '#4b3a33', shoes: INK, hat: ['apple', []], scarf: ['ruffle', ['#b8283a', '#f6eedd']], side: ['backpack', [PAL.rouille, PAL.moutarde, PAL.olive, PAL.creme]] },
+  { top: 'vest', build: 0.95, fit: 'slim', pants: '#4b3a33', shoes: '#3a3230', hat: ['apple', []], scarf: ['ruffle', ['#b8283a', '#f6eedd']], side: ['backpack', [PAL.rouille, PAL.moutarde, PAL.olive, PAL.creme]] },
   { top: 'granny', build: 1.25, fit: 'straight', pants: '#6b7a3e', shoes: '#5a3420', hat: ['bucket', [PAL.olive, PAL.creme, PAL.rose, PAL.moutarde]], hand: ['tote', [PAL.olive, PAL.creme, PAL.rose, PAL.moutarde]] },
   { top: 'apple', build: 0.85, fit: 'slim', pants: '#3e3a45', shoes: PAL.orange, hat: ['newsboy', ['#6b4a35', '#3a2620']], scarf: ['scarf', [PAL.moutarde, PAL.prune]], mitts: true },
 ]
@@ -141,22 +142,21 @@ export const OUTFITS = [
 // ------------------------------------------------------------------ un passager
 // Ses articulations sont calculées à chaque image selon son mode (assis, assoupi, debout à la barre, en marche),
 // avec un fondu d'une pose à l'autre. Il regarde vers +z (yaw le tourne) ; origin le déplace (repère du passager).
-const R = 0.022
 const SIDES = [-1, 1]
 function seatedPose(t, doze) {
   const j = { hip: V(0, 0.82, -0.02), neck: V(0, 1.98, 0.06) }
-  j.head = V(0, 2.27, 0.13).add(doze ? V(0.08, -0.05, 0.02) : V(0, Math.sin(t * 0.8) * 0.01, 0))
+  j.head = V(0, 2.32, 0.12).add(doze ? V(0.08, -0.05, 0.02) : V(0, Math.sin(t * 0.8) * 0.01, 0))
   for (const s of SIDES) {
-    // les pieds bien rentrés sous la banquette : ils ne dépassent pas sur l'allée
-    j['knee' + s] = V(s * 0.14, 0.84, 0.5); j['foot' + s] = V(s * 0.16, 0.05, 0.36); j['toe' + s] = V(s * 0.17, 0.04, 0.52)
-    j['elb' + s] = V(s * 0.27, 1.42, 0.24); j['hand' + s] = V(s * 0.1, 1.08, 0.46)
+    // les pieds devant la banquette (pas dedans) ; les mains posées AU-DESSUS des cuisses
+    j['knee' + s] = V(s * 0.14, 0.86, 0.62); j['foot' + s] = V(s * 0.16, 0.06, 0.6); j['toe' + s] = V(s * 0.17, 0.05, 0.76)
+    j['elb' + s] = V(s * 0.29, 1.45, 0.24); j['hand' + s] = V(s * 0.12, 1.2, 0.48)
   }
   return j
 }
 function standPose(t, hold) {
   const sway = Math.sin(t * 1.1) * 0.02
   const j = { hip: V(sway, 1.62, 0), neck: V(sway * 1.6, 2.78, 0.04) }
-  j.head = j.neck.clone().add(V(0, 0.29, 0.07))
+  j.head = j.neck.clone().add(V(0, 0.34, 0.06))
   for (const s of SIDES) {
     j['knee' + s] = V(s * 0.11, 0.83, 0.05); j['foot' + s] = V(s * 0.14, 0.04, 0.02); j['toe' + s] = V(s * 0.15, 0.03, 0.19)
     j['elb' + s] = V(s * 0.26, 2.2, 0.04); j['hand' + s] = V(s * 0.24, 1.66, 0.1)
@@ -167,7 +167,7 @@ function standPose(t, hold) {
 }
 function walkPose(t, ph) {
   const j = { hip: V(0, 1.6 + Math.cos(ph * 2) * 0.025, 0), neck: V(0, 2.77, 0.07) }
-  j.head = j.neck.clone().add(V(0, 0.29, 0.08))
+  j.head = j.neck.clone().add(V(0, 0.34, 0.07))
   for (const s of SIDES) {
     const p = ph + (s > 0 ? 0 : Math.PI), th = 0.42 * Math.sin(p), bend = Math.max(0, -Math.cos(p)) * 0.7
     j['knee' + s] = j.hip.clone().add(V(s * 0.1, -0.8 * Math.cos(th), 0.8 * Math.sin(th)))
@@ -181,30 +181,18 @@ function walkPose(t, ph) {
 
 export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked: true })) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body)
-  const inkM = new THREE.MeshBasicMaterial({ color: INK })
-  const L = (name) => { const m = limb(R, inkM); body.add(m); return m }
-  const parts = { torso: L() }
-  for (const s of SIDES) for (const k of ['thigh', 'shin', 'foot', 'up', 'fore']) parts[k + s] = L()
-  // la tête : un cercle blanc cerclé d'encre, toujours face à nous ; le bonnet et l'écharpe y sont accrochés
-  const head = new THREE.Group(); body.add(head)
-  const face = new THREE.Group(); head.add(face)
-  face.add(new THREE.Mesh(new THREE.CircleGeometry(0.26, 48), new THREE.MeshBasicMaterial({ color: '#ffffff' })))
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.252, 0.296, 64), inkM); ring.position.z = 0.002; face.add(ring)
-  const flat = (w, h, y, z) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ alphaTest: 0.5, side: THREE.DoubleSide })); m.position.set(0, y, z); face.add(m); return m }
-  const hat = flat(0.68, 0.68, 0.3, 0.01), scarf = flat(0.74, 0.74, -0.58, 0.012)
-  // le gilet, le sac à la main, le sac posé à côté : des images toujours tournées vers nous
+  const man = buildMannequin(body)
+  const clothes = dress(K, body, OUTFITS[outfitIndex % OUTFITS.length])
+  // le sac à la main, le sac posé à côté : des images toujours tournées vers nous (des affaires crochetées, en couleurs)
   const sprite = (w, h) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ alphaTest: 0.5 })); s.scale.set(w, h, 1); body.add(s); return s }
   const bag = sprite(0.5, 0.5), side = sprite(0.62, 0.62)
-  const clothes = dress(K, body, OUTFITS[outfitIndex % OUTFITS.length])
   const st = { mode: 'sit', from: null, b: 1, dur: 0.8, origin: V(0, 0, 0), yaw: 0, hold: null, ph: 0, outfit: -1, doze: false }
-  const qParent = new THREE.Quaternion(), camLocal = V(0, 0, 0), tmp = V(0, 0, 0)
+  const camLocal = V(0, 0, 0), tmp = V(0, 0, 0)
 
   function setOutfit(i) {
     const o = OUTFITS[i % OUTFITS.length]; st.outfit = i
     clothes.rebuild(o)
     const use = (m, tex) => { m.visible = !!tex; if (tex) { m.material.map = tex; m.material.needsUpdate = true } }
-    use(hat, o.hat && ACC[o.hat[0]](o.hat[1]))
-    use(scarf, o.scarf && ACC[o.scarf[0]](o.scarf[1]))
     use(bag, o.hand && ACC[o.hand[0]](o.hand[1]))
     use(side, o.side && ACC[o.side[0]](o.side[1])); st.hasSide = !!o.side
   }
@@ -231,30 +219,23 @@ export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked
       J[key] = st.from && st.from[key] ? st.from[key].clone().lerp(p, k) : p
     }
     cur = J
-    setLimb(parts.torso, J.hip, J.neck)
     const fwd = V(Math.sin(st.yaw), 0, Math.cos(st.yaw)), Jc = { ...J }
     for (const s of SIDES) {
-      const sh = clothes.shoulderOf(J, s, fwd)
-      setLimb(parts['thigh' + s], J.hip, J['knee' + s]); setLimb(parts['shin' + s], J['knee' + s], J['foot' + s]); setLimb(parts['foot' + s], J['foot' + s], J['toe' + s])
       // la main qui tient la barre (côté de la barre)
       const holding = J.hold && (s > 0) === (st.hold?.x > 0)
-      const el = holding ? J.elbH : J['elb' + s], hd = holding ? J.hold : J['hand' + s]
-      setLimb(parts['up' + s], sh, el); setLimb(parts['fore' + s], el, hd)
-      Jc['elb' + s] = el; Jc['hand' + s] = hd
+      if (holding) { Jc['elb' + s] = J.elbH; Jc['hand' + s] = J.hold }
     }
-    clothes.update(Jc, fwd)
-    head.position.copy(J.head)
-    // les images (gilet, sac) : un peu avancées vers la caméra, pour passer devant les traits du corps
+    man.pose(Jc, fwd, clothes.shoulderOf); clothes.update(Jc, fwd)
+    // les images (les sacs) : un peu avancées vers la caméra, pour passer devant le corps
     if (camera) {
       g.updateMatrixWorld(true)
       camLocal.copy(camera.position); body.worldToLocal(camLocal)
       const toCam = (p, d) => p.clone().add(tmp.copy(camLocal).sub(p).normalize().multiplyScalar(d))
       const hand = J.hold && st.hold.x > 0 ? J['hand-1'] : J['hand1']
-      bag.position.copy(toCam(hand.clone().add(V(0, st.mode === 'sit' || st.mode === 'doze' ? 0.02 : -0.2, 0)), 0.08))
+      bag.position.copy(toCam(hand.clone().add(V(0, st.mode === 'sit' || st.mode === 'doze' ? 0.02 : -0.2, 0)), 0.12))
       // le sac à dos reste posé par terre, contre ses jambes : on ne le voit que quand il est assis
       side.visible = st.hasSide && (st.mode === 'sit' || st.mode === 'doze') && st.b > 0.9
-      side.position.copy(toCam(V(0.42, 0.31, 0.62), 0.05))
-      head.getWorldQuaternion(qParent); face.quaternion.copy(qParent.invert().multiply(camera.quaternion))
+      side.position.copy(toCam(V(-0.45, 0.31, 0.75), 0.05))
     }
   }
   setOutfit(outfitIndex)
@@ -265,7 +246,7 @@ export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked
 }
 
 // ------------------------------------------------------------------ les barres de maintien
-// Une barre verticale, noire, unie.
+// Une barre verticale, gris clair, unie (comme dans sa référence).
 function buildPole(K, h, col) {
   const g = new THREE.Group(), paint = K.ink(col, { rough: 0.45 })
   g.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, h, 16), paint), 0, h / 2, 0, 0.008))
@@ -318,7 +299,7 @@ function signTex() {
 }
 function buildPartition(K, depth, h) {
   const g = new THREE.Group()
-  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(0.12, h, depth), K.ink('#fbf8f4', { rough: 0.9 })), 0, h / 2, 0, 0.01))
+  g.add(place(new THREE.Mesh(new THREE.BoxGeometry(0.12, h, depth), K.ink('#d6bf9f', { rough: 0.9 })), 0, h / 2, 0, 0.01))
   // le panneau des indications, sur la face tournée vers la banquette (+x)
   const sign = place(new THREE.Mesh(new THREE.PlaneGeometry(1.5, 3.0), K.ink("#ffffff", { map: signTex(), rough: 1 })), 0.065, 3.1, 0.2, 0.008)
   sign.rotation.y = Math.PI / 2; g.add(sign)
@@ -342,6 +323,8 @@ export function buildTrainLife({ P, S }) {
   const mk = (outfit, x, z, mode) => { const p = buildPassenger(outfit, K); p.scale.setScalar(S); p.position.set(x, 0, z); group.add(p); p.userData.go(mode); p.userData.st.b = 1; return p }
   const seatA = mk(0, seatX(2.4), P.z, 'sit')
   const seatB = mk(2, seatX(4.2), P.z, 'doze')
+  // et un troisième, de l'autre côté de la personne (il reste jusqu'au bout du trajet)
+  const seatC = mk(4, seatX(-2.3), P.z, 'doze')
   const holdAt = POLES[1]
   // debout à côté de la barre : sa main gauche la tient (le repère du passager est à l'échelle 1)
   const standBase = V(holdAt.x + 0.4, 0, holdAt.z + 0.3)
@@ -416,7 +399,7 @@ export function buildTrainLife({ P, S }) {
   life.start = () => { if (!started) { started = true; stops() } }
   life.stopSoon = () => { stopIn = 0 } // (pour essayer)
   life.update = (t, dt, camera) => {
-    for (const p of [seatA, seatB, stander]) p.userData.update(t, dt, camera)
+    for (const p of [seatA, seatB, seatC, stander]) p.userData.update(t, dt, camera)
     const w = waiters.splice(0); for (const r of w) r(dt)
   }
   // les zones où l'on ne pose rien (les barres, la place debout, l'allée de la sortie)

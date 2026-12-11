@@ -13,7 +13,16 @@ import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { addSunlight } from './train.js'
 
-export const INK = '#231b1d'
+// le trait : plus d'encre noire (style « clay » de sa référence) ; un taupe pour ce qui est blanc ou texturé,
+// sinon une teinte plus foncée de la couleur de l'objet (ton sur ton)
+export const INK = '#7f736a'
+const tmpC = new THREE.Color()
+export function clayLine(mat) {
+  const m = Array.isArray(mat) ? mat[0] : mat
+  const c = m?.color
+  if (!c || m.map || c.r + c.g + c.b > 2.6) return INK
+  return '#' + tmpC.copy(c).multiplyScalar(0.66).getHexString()
+}
 // une maille : w x h dans le dessin (unités du shader), cw x ch dans la scène (mètres de la scène)
 export const STITCH = { w: 10, h: 8.5, cw: 0.05, ch: 0.05 * 0.85 }
 
@@ -35,7 +44,7 @@ varying vec3 vStN;
 #define ST_W ${STITCH.w.toFixed(1)}
 #define ST_H ${STITCH.h.toFixed(1)}
 #define ST_K ${(STITCH.w / STITCH.cw).toFixed(3)}
-#define ST_INK vec3(0.114, 0.106, 0.102)
+#define ST_INK vec3(0.42, 0.38, 0.35)
 float stAA = 0.5; // demi-largeur de l'anticrénelage, en unités de maille (dépend de la distance)
 float stHash(vec2 p, float s) { return fract(sin(dot(p, vec2(127.1, 311.7)) + s * 74.7) * 43758.5453); }
 // distance (signée) au bord d'une ellipse de rayons r
@@ -296,8 +305,8 @@ export function lineMat(w, { clip = null, color = INK, reveal = null, k = { valu
 const lineCache = new Map()
 // w = épaisseur du contour dans les unités de l'objet (donc à diviser par son échelle)
 export function outline(mesh, w = 0.012, opts = {}) {
-  const key = w.toFixed(5)
-  const mat = opts.clip || opts.reveal ? lineMat(w, opts) : (lineCache.get(key) || lineCache.set(key, lineMat(w)).get(key))
+  const color = opts.color || clayLine(mesh.material), key = w.toFixed(5) + color
+  const mat = opts.clip || opts.reveal ? lineMat(w, { color, ...opts }) : (lineCache.get(key) || lineCache.set(key, lineMat(w, { color })).get(key))
   const o = new THREE.Mesh(smoothGeo(mesh.geometry), mat)
   o.raycast = () => {}
   o.castShadow = false

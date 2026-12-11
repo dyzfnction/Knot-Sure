@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js'
 import { kit, place, outline, lineMat, depthMat } from './look.js'
+import { buildMannequin } from './mannequin.js'
 import { dress } from './clothes.js'
 import { TAU, PAL, PASTEL, SOFT, POLE_COLS, patchworkTex, GRANNY_PALETTES, canvasTex, repeat, rr, seeded, grannyTex, granny, yarnTex, woolTex, stitches, stitchBump, chartSymbol } from './draw.js'
 
@@ -65,27 +66,27 @@ export async function buildLogo(url) {
   //     en bas à droite en petite boucle vers le T (tracés relevés sur le logo du dossier, en unités du SVG)
   // la pelote n'est pas un tissu crocheté : c'est du fil enroulé (pas de grille de mailles), éclairé comme une boule
   const B = { x: 229, y: 113, r: 45, z: 20 }, rb = seeded(9)
-  const yarn = (rep) => new THREE.MeshStandardMaterial({ color: '#ffffff', map: repeat(yarnTex('#1c1718', '#3a3134'), rep, 1), roughness: 0.85 })
   const ball = new THREE.Group(); ball.position.set(B.x, -B.y, B.z); art.add(ball)
-  const core = new THREE.Mesh(new THREE.SphereGeometry(B.r, 48, 32), new THREE.MeshStandardMaterial({ map: ballTex(), roughness: 0.85 }))
+  // (crochetée en noir, comme les autres lettres)
+  const core = new THREE.Mesh(new THREE.SphereGeometry(B.r, 48, 32), black)
   core.rotation.x = Math.PI / 2 // son pôle face à nous : les fins traits clairs dessinent des arcs autour du centre
   core.castShadow = true; core.receiveShadow = true; outline(core, line, { keep: true }); ball.add(core)
   // des tours de fil qui se croisent sur la boule (comme la pelote du projet)…
-  const wind = yarn(40)
+  const wind = black // (les tours de fil : crochetés en noir, comme les lettres)
   for (let i = 0; i < 20; i++) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(B.r * 1.005, 1.5, 8, 96), wind)
+    const t = new THREE.Mesh(new THREE.TorusGeometry(B.r * 1.01, 3, 10, 96), wind)
     t.rotation.set(rb() * TAU, rb() * TAU, 0); t.castShadow = true; ball.add(t)
   }
   // …et, comme sur le dessin, quelques tours un peu décalés qui griffonnent le contour
   for (let i = 0; i < 6; i++) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(B.r * (1.01 + rb() * 0.04), 1.4, 6, 96), wind)
+    const t = new THREE.Mesh(new THREE.TorusGeometry(B.r * (1.03 + rb() * 0.04), 2.8, 8, 96), wind)
     t.rotation.set((rb() - 0.5) * 0.5, (rb() - 0.5) * 0.5, rb() * TAU); t.scale.y = 0.94 + rb() * 0.06
     t.position.set((rb() - 0.5) * 3, (rb() - 0.5) * 3, 0); t.castShadow = true; ball.add(t)
   }
-  const strand = yarn(60)
+  const strand = black
   const TAIL = [[244, 156], [251, 154.5], [259, 150], [267, 145], [275, 141.5], [279, 147], [276, 156], [273.5, 165], [277, 173.5], [283, 175.5], [289, 171], [293, 166.5], [298.5, 165.5], [302, 169.5], [300.5, 175.5]]
   const tailPts = TAIL.map(([x, y], i) => V(x, -y, B.z + B.r * 0.25 * (1 - i / (TAIL.length - 1)) + 2))
-  const tail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 140, 1.7, 8), strand)
+  const tail = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tailPts), 140, 3.2, 10), strand)
   tail.castShadow = true; art.add(tail)
   L.tail = [TAIL[0], TAIL.at(-1)]
 
@@ -93,23 +94,6 @@ export async function buildLogo(url) {
   const W = (bx1 - bx0) * s, H = (by1 - by0) * s
   g.userData = { kit: K, art, s, cx: cxu, cy: cyu, W, H, toLocal, letters: [letters] }
   return g
-}
-// la pelote du logo : noire, avec de fins arcs clairs entre les tours de fil (comme le dessin du dossier).
-// Sur la sphère, v = latitude : le pôle est face à nous, les lignes horizontales deviennent des arcs autour du centre.
-function ballTex() {
-  return canvasTex(1024, 512, (g, w, h) => {
-    g.fillStyle = '#1c1718'; g.fillRect(0, 0, w, h)
-    const rnd = seeded(5)
-    // des brins serrés, enroulés autour du pôle
-    for (let y = 0; y < h; y += 5) { g.fillStyle = rnd() < 0.5 ? '#2a2225' : '#151112'; g.fillRect(0, y, w, 3) }
-    g.strokeStyle = 'rgba(247,240,225,.85)'; g.lineCap = 'round'
-    for (let i = 0; i < 11; i++) {
-      const v = 0.3 + rnd() * 0.17, len = 0.12 + rnd() * 0.28, u0 = rnd(), tilt = (rnd() - 0.5) * 0.04
-      g.lineWidth = 2 + rnd() * 2; g.beginPath()
-      for (let k = 0; k <= 40; k++) { const u = u0 + len * k / 40, y = (v + tilt * Math.sin(u * TAU * 2)) * h; k ? g.lineTo(u * w, y) : g.moveTo(u * w, y) }
-      g.stroke()
-    }
-  })
 }
 function flipWinding(geo) {
   // après un miroir, chaque triangle est à l'envers : on échange deux de ses sommets
@@ -127,61 +111,121 @@ function flipWinding(geo) {
 // plates ; celle de devant retombe sur le devant du sac. Après le chapitre du crochet, sa texture apparaît comme pour
 // les autres objets (une toile crochetée écrue). Il est souple : il ondule quand il bouge (uSway, surtout le bas)
 // et s'aplatit en se vidant (body.scale.z).
-const BAG = { W: 2.0, H: 2.2, D: 0.55 }
-// la forme du sac : un pavé déformé (u, w de -1 à 1, v de 0 à 1) -> position
-function toteShape(u, v, w) {
-  const { W, H, D } = BAG
-  const belly = 1 + 0.05 * Math.sin(Math.PI * v) + 0.05 * (1 - v) ** 2
-  const fold = Math.sin(5.5 * u + 2.2 * v) * Math.sin(Math.PI * v)                // des plis : la toile n'est pas tendue
-  const x = u * (W / 2) * belly + 0.1 * v * v + 0.03 * Math.sin(6 * v + 1.3 * u)    // il penche un peu
-  const depth = (D / 2) * (1 - 0.5 * v * v) + 0.1 * (1 - u * u) * Math.sin(Math.PI * Math.min(1, v * 1.15))
-  const z = w * depth + Math.sign(w) * Math.sqrt(Math.abs(w)) * 0.05 * fold
-  const y = v * H + 0.1 * u * u * (1 - v) ** 3                                     // le fond s'arrondit
-    - 0.16 * (1 - u * u) * v ** 6                                                   // le bord du haut s'affaisse
-    - 0.07 * Math.max(0, Math.sin(3.2 * u + 0.5)) * v ** 3                          // un coin retombe
-  return V(x, y, z)
+// ------------------------------------------------------------------ le sac de sa référence « Sac au crochet en semi 3D »
+// Repris tel quel de son code : la forme molle (corps), les plis, le motif (une feuille d'automne par carré, érable et
+// feuille ovale en alternance), les mailles en V, le col en côtes, les deux anses en arche, le champignon accroché.
+// Unités de son dessin (y vers le bas, sol à y = 330) ; BS = taille d'une de ses unités dans la scène.
+const BS = 0.0043
+const PLIS = [[2.2, .3, .22, .07, -.16], [1.9, .43, .2, .08, .13], [1.2, .55, -.18, .06, -.17], [1, .67, -.15, .09, .14],
+  [1.8, .78, .05, .05, -.12], [1.5, .88, 0, .08, .13], [.4, .35, .25, .07, -.14], [2.9, .7, -.2, .1, .15], [4.3, .5, .2, .09, -.15], [5.2, .7, -.15, .09, .13]]
+function corps(a, v, r = 1) { // a = angle, v = 0 (haut) à 1 (sol)
+  let pli = 1, tasse = 0
+  for (const [a0, v0, m, w, d] of PLIS) {
+    const da = Math.atan2(Math.sin(a - a0), Math.cos(a - a0)), f = Math.exp(-(((v - v0 - m * da) / w) ** 2) - (da / 0.75) ** 2)
+    pli += d * f * 0.6; tasse += d * f * 40 * (1 - v)
+  }
+  const mou = Math.sin(Math.PI * Math.min(1, v * 0.82 + 0.06)), etale = Math.max(0, (v - 0.6) / 0.4)
+  const A = 185 + 55 * v + 14 * mou + 22 * etale, B = 45 + 70 * v + 35 * mou
+  const s = Math.sin(a), c = Math.cos(a)
+  const bord = 75 + 30 * Math.sin(a * 2 + 0.9) + 16 * Math.sin(a * 3) + 45 * s * s // l'ouverture s'affaisse
+  return [(A * c * r * pli) - (1 - v) ** 2 * 38, Math.min(330, bord + v * (330 - bord) + tasse * v * 2), B * Math.sign(s) * Math.abs(s) ** 0.75 * r * pli - (1 - v) ** 2 * 25]
 }
+const toScene = ([x, y, z]) => V(x * BS, (330 - y) * BS, z * BS)
+const BRUN = [212, 188, 152], CREME = [232, 212, 176], ROUX = [138, 58, 30]
+const FEUILLES = [[214, 98, 30], [222, 164, 46], [184, 52, 32], [138, 132, 52]]
+function motif(a, v) {
+  const cu = ((a / TAU * 8 + 0.5) % 8 + 8) % 8, cv_ = v * 2, p = cu % 1 * 2 - 1, q = cv_ % 1 * 2 - 1, n = (cu | 0) + (cv_ | 0) * 3
+  const t = ((n * 5) % 7 - 3) * 0.17, x = p * Math.cos(t) - q * Math.sin(t), y = p * Math.sin(t) + q * Math.cos(t)
+  const coul = FEUILLES[((cu | 0) + (cv_ | 0) * 2) % 4], nervure = coul.map((c) => c * 0.58)
+  let dedans
+  if (((cu | 0) + (cv_ | 0)) % 2) dedans = Math.abs(y + 0.05) < 0.75 && Math.abs(x) < 0.5 * (1 - ((y + 0.05) / 0.75) ** 2) ** 0.8
+  else {
+    const ang = Math.atan2(x, -y); let R = 0.34
+    for (const [d, l] of [[0, 0.5], [1.15, 0.45], [-1.15, 0.45], [2.15, 0.2], [-2.15, 0.2]]) R = Math.max(R, 0.34 + l * Math.exp(-(((ang - d) / 0.3) ** 2)))
+    dedans = Math.hypot(x, y) < R
+  }
+  if (dedans) return Math.abs(x) < 0.07 || (y < 0.35 && Math.abs(y + Math.abs(x) * 0.9 - 0.08) < 0.06) ? nervure : coul
+  if (Math.abs(x) < 0.09 && y > 0 && y < 0.85) return nervure // tige
+  const m = Math.max(Math.abs(p), Math.abs(q))
+  return m > 0.9 ? [168, 138, 102] : (m * 5 | 0) % 2 ? BRUN : [226, 205, 172]
+}
+const rgb = (c, l = 1) => `rgb(${c.map((v) => Math.round(Math.min(255, v * l))).join(',')})`
+// des mailles en V (comme sur son sac) : N colonnes, R rangs ; col(a, v) donne la couleur
+function vStitchTex(N, R, cs, col) {
+  return canvasTex(N * cs, R * cs, (g) => {
+    g.lineCap = 'round'; g.lineJoin = 'round'
+    for (let j = 0; j < R; j++) for (let i = 0; i < N; i++) {
+      const c = col((i + 0.5) / N * TAU, (j + 0.5) / R), x = i * cs, y = j * cs
+      g.fillStyle = rgb(c, 0.72); g.fillRect(x, y, cs, cs)
+      g.strokeStyle = rgb(c, 1); g.lineWidth = cs * 0.34
+      g.beginPath(); g.moveTo(x + cs * 0.1, y + cs * 0.15); g.lineTo(x + cs * 0.5, y + cs * 0.85); g.lineTo(x + cs * 0.9, y + cs * 0.15); g.stroke()
+    }
+  })
+}
+
 export function buildBag() {
-  const { W, H, D } = BAG
+  const H0 = (330 - 110) * BS
   const vtx = {
     key: 'bag-soft',
-    uniforms: { uSway: { value: 0 }, uBagH: { value: H } },
+    uniforms: { uSway: { value: 0 }, uBagH: { value: H0 } },
     decl: 'uniform float uSway;\nuniform float uBagH;',
     // le bas du sac part plus loin que le haut (le tissu suit avec un temps de retard)
     main: 'float hv = 1.0 - clamp(position.y / uBagH, 0.0, 1.6); transformed.x += uSway * hv * hv * 1.2; transformed.z += uSway * 0.4 * hv;',
   }
-  const K = kit({ vtx }), g = new THREE.Group(), body = new THREE.Group(), line = 0.02
+  const K = kit({ vtx, cro: 1, tint: 1, inked: true }), g = new THREE.Group(), body = new THREE.Group(), line = 0.02 // (en couleurs dès le départ, comme dans sa référence)
   g.add(body)
-  const canvas = K.ink('#ffffff', { map: repeat(canvasTex(128, 128, (c, w) => { c.fillStyle = '#efe7d6'; c.fillRect(0, 0, w, w); stitches(c, w, w, { cols: 8, rows: 8, a: 0.2, dark: 0.1 }) }), 5, 5), rough: 1 })
-  // le corps : une boîte déformée ; le dessus (l'ouverture) se creuse vers l'intérieur
-  const geo = new THREE.BoxGeometry(2, 1, 2, 24, 24, 6), p = geo.attributes.position
+  // le corps : une boîte dont chaque face est replacée sur sa forme (angle autour du sac, hauteur) ;
+  // le dessus devient l'intérieur, sombre, qui se creuse ; le dessous, le fond posé au sol
+  const skin = K.ink('#ffffff', { map: vStitchTex(176, 48, 8, (a, v) => motif(a, v)), rough: 1 }); skin.map.wrapS = THREE.RepeatWrapping
+  const inside = K.ink(rgb(BRUN, 0.32), { rough: 1 })
+  const geo = new THREE.BoxGeometry(2, 1, 2, 32, 24, 32), p = geo.attributes.position, uv = geo.attributes.uv, nrm = geo.attributes.normal
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i), v = p.getY(i) + 0.5, w = p.getZ(i), q = toteShape(u, v, w)
-    if (v > 0.999) q.y -= 0.8 * Math.sqrt(Math.max(0, (1 - u * u) * (1 - w * w))) // l'intérieur du sac
-    p.setXYZ(i, q.x, q.y, q.z)
+    const u = p.getX(i), y = p.getY(i), w = p.getZ(i), ny = nrm.getY(i)
+    let a = Math.atan2(w, u)
+    if (nrm.getX(i) < -0.5 || nrm.getZ(i) < -0.5) a = a < 0 ? a + TAU : a // (pas de couture au milieu d'une face)
+    const cap = Math.abs(ny) > 0.5, r = cap ? Math.max(Math.abs(u), Math.abs(w)) : 1, hv = cap ? (ny > 0 ? 0 : 1) : 0.5 - y
+    const q = toScene(corps(a, hv, r))
+    if (ny > 0.5) q.y -= 0.28 * (1 - r * r) // l'intérieur du sac
+    p.setXYZ(i, q.x, q.y, q.z); uv.setXY(i, cap ? 0.002 : a / TAU, 1 - hv)
   }
   geo.computeVertexNormals()
-  const bag = place(new THREE.Mesh(geo, canvas), 0, 0, 0, line); bag.customDepthMaterial = depthMat(vtx)
+  const bag = place(new THREE.Mesh(geo, [skin, skin, inside, skin, skin, skin]), 0, 0, 0, line); bag.customDepthMaterial = depthMat(vtx)
   body.add(bag)
-  // les deux anses, plates et longues : celle de derrière se dresse en penchant un peu, celle de devant retombe devant
-  const top = toteShape(0, 1, 0).y
-  const at = (u, side) => toteShape(u, 0.985, side)
-  const a0 = at(-0.5, 1), a1 = at(0.5, 1), b0 = at(-0.5, -1), b1 = at(0.5, -1)
-  const loops = [
-    [a0, a0.clone().add(V(0.08, 0.28, 0.1)), V(-0.22, top - 0.45, a0.z + 0.24), V(0.05, top - 1.0, a0.z + 0.24), V(0.33, top - 0.4, a0.z + 0.2), a1.clone().add(V(-0.02, 0.22, 0.08)), a1],
-    [b0, b0.clone().add(V(-0.06, 0.8, -0.04)), V(-0.25, top + 1.35, b0.z - 0.08), V(0.25, top + 1.35, b0.z - 0.08), b1.clone().add(V(0.06, 0.8, -0.04)), b1],
-  ]
+  const top = toScene(corps(0, 0)).y
+  // le col : des côtes crochetées autour de l'ouverture
+  const ribs = K.ink('#ffffff', { map: vStitchTex(150, 2, 10, () => BRUN.map((c) => c * 0.85)), rough: 1 })
+  const band = (r0, r1) => {
+    const NA = 150, pos = [], uvs = [], idx = []
+    for (let j = 0; j <= 1; j++) for (let i = 0; i <= NA; i++) { const a = i / NA * TAU, q = toScene(corps(a, j ? 0.055 : 0, j ? r1 : r0)); pos.push(q.x, q.y, q.z); uvs.push(i / NA, 1 - j) }
+    for (let i = 0; i < NA; i++) idx.push(i, i + 1, i + NA + 1, i + 1, i + NA + 2, i + NA + 1)
+    const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g2.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g2.setIndex(idx); g2.computeVertexNormals()
+    return g2
+  }
+  const col = new THREE.Mesh(band(1.02, 1.025), ribs); col.material.side = THREE.DoubleSide; body.add(col)
+  // les deux anses en arche : elles partent du col, montent et ploient sous leur propre poids (une sangle plate, en mailles)
+  const strapTex = K.ink('#ffffff', { map: repeat(vStitchTex(2, 46, 16, () => BRUN.map((c) => c * 0.82)), 1, 1), rough: 1 })
   const straps = new THREE.Group(); body.add(straps)
-  for (const pts of loops) {
-    const curve = new THREE.CatmullRomCurve3(pts), sg = new THREE.TubeGeometry(curve, 90, 0.075, 10)
-    // une anse plate, comme une sangle : on l'écrase dans l'épaisseur du sac
+  for (const [a0, a1, penche] of [[2.15, 0.99, 65], [4.13, 5.29, -65]]) {
+    const A = corps(a0, 0.05, 1.03), B = corps(a1, 0.05, 1.03)
+    const P = [A, [A[0] + 5, A[1] - 250, A[2] + penche], [B[0] + 45, B[1] - 240, B[2] + penche], B].map(toScene)
+    const curve = new THREE.CubicBezierCurve3(...P), sg = new THREE.TubeGeometry(curve, 60, 15 * BS, 10)
+    // une sangle plate : on l'écrase dans l'épaisseur
     const sp = sg.attributes.position, c = new THREE.Vector3()
-    for (let i = 0; i < sp.count; i++) { curve.getPoint(Math.min(1, Math.floor(i / 11) / 90), c); sp.setZ(i, c.z + (sp.getZ(i) - c.z) * 0.32) }
+    for (let i = 0; i < sp.count; i++) { curve.getPoint(Math.min(1, Math.floor(i / 11) / 60), c); sp.setZ(i, c.z + (sp.getZ(i) - c.z) * 0.4) }
     sg.computeVertexNormals()
-    const strap = place(new THREE.Mesh(sg, canvas), 0, 0, 0, line); strap.customDepthMaterial = depthMat(vtx)
+    const strap = place(new THREE.Mesh(sg, strapTex), 0, 0, 0, line); strap.customDepthMaterial = depthMat(vtx)
     straps.add(strap)
   }
-  g.userData = { kit: K, body, straps, W, H, D, top: top - 0.25, sway: vtx.uniforms.uSway, flop: { value: 0 } }
+  // le champignon, accroché au col par deux cordons
+  const at0 = corps(0.8, 0.03, 1.12), haut = [at0[0] + 35, at0[1] + 80, at0[2] + 55]
+  const cord = K.ink(rgb(CREME, 0.9), { rough: 1 })
+  for (const d of [-7, 7]) body.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(...[at0, [at0[0] + d + 28, at0[1] + 35, at0[2] + 45], haut].map(toScene)), 12, 3 * BS, 5), cord))
+  const lathe = (prof, mat) => { const m = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r * BS, -y * BS)), 20), mat); m.position.copy(toScene(haut)); body.add(place(m, m.position.x, m.position.y, m.position.z, line)); return m }
+  const dots = canvasTex(64, 64, (g2, w) => { g2.fillStyle = rgb(ROUX); g2.fillRect(0, 0, w, w); g2.fillStyle = rgb(CREME); for (const [x, y] of [[10, 40], [36, 44], [52, 30], [24, 20]]) { g2.beginPath(); g2.arc(x, y, 5, 0, TAU); g2.fill() } })
+  lathe([[2, 0], [28, 10], [50, 30], [56, 46], [24, 50]], K.ink('#ffffff', { map: dots, rough: 1 }))
+  lathe([[24, 50], [22, 75], [27, 112], [20, 128], [2, 132]], K.ink(rgb(CREME), { rough: 1 }))
+  const W = 2 * 267 * BS, H = top, D = 256 * BS
+  g.userData = { kit: K, body, straps, W, H, D, top: top - 0.1, sway: vtx.uniforms.uSway, flop: { value: 0 } }
   return g
 }
 
@@ -540,16 +584,16 @@ function numberTex(n, band) {
   return canvasTex(128, 72, (c, w, h) => {
     c.fillStyle = '#fbf6ee'; rr(c, 3, 3, w - 6, h - 6, 14); c.fill()
     c.fillStyle = band; rr(c, 3, 3, 22, h - 6, 10); c.fill(); c.fillRect(14, 3, 11, h - 6)
-    c.strokeStyle = '#231b1d'; c.lineWidth = 4; rr(c, 3, 3, w - 6, h - 6, 14); c.stroke()
-    c.fillStyle = '#231b1d'; c.font = '600 40px "Sour Gummy", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 78, h / 2 + 2)
+    c.strokeStyle = '#8a7f76'; c.lineWidth = 4; rr(c, 3, 3, w - 6, h - 6, 14); c.stroke()
+    c.fillStyle = '#5e544d'; c.font = '600 40px "Sour Gummy", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(n), 78, h / 2 + 2)
   })
 }
 function buildBench() {
   const K = kit({ cro: 1, tint: 1, inked: true })
   const g = new THREE.Group(), line = 0.005, L = BENCH.x1 - BENCH.x0, mid = (BENCH.x0 + BENCH.x1) / 2
-  // le dessus (assise et dossier) : un patchwork de granny squares à motifs, en couleurs douces ; le socle reste beige
-  const seatMat = K.ink('#ffffff', { map: repeat(patchworkTex(8, 2, 1), 2.1, 1), rough: 1 }), backMat = K.ink('#ffffff', { map: repeat(patchworkTex(8, 2, 4), 2.1, 1.35), rough: 1 })
-  const baseMat = K.ink('#d8cfc6', { rough: 0.8 })
+  // la banquette, en gris clay (style de sa référence) : la couleur vient des coussins au crochet
+  const seatMat = K.ink('#cfb495', { rough: 0.9 }), backMat = K.ink('#c4a685', { rough: 0.9 })
+  const baseMat = K.ink('#b0906f', { rough: 0.9 })
   // le socle, sous les places
   const D = BENCH.front - BENCH.back
   g.add(place(new THREE.Mesh(rbox(L - 0.1, BENCH.seat - 0.17, D - 0.12, 0.04), baseMat), mid, (BENCH.seat - 0.17) / 2, (BENCH.front + BENCH.back) / 2 - 0.06, line))
@@ -560,13 +604,13 @@ function buildBench() {
   const back = new THREE.Group(); back.position.set(mid, BENCH.seat, BENCH.back + 0.09); back.rotation.x = -0.12; g.add(back)
   back.add(place(new THREE.Mesh(rbox(L, H, 0.2, 0.08), backMat), 0, H / 2, 0, line))
   // la barre de maintien, tout en haut du dossier, sur ses petits pieds
-  const metal = K.ink(POLE_COLS[0], { rough: 0.45 }) // la barre du dossier : noire, comme les barres du train
+  const metal = K.ink(POLE_COLS[0], { rough: 0.45 }) // la barre du dossier : gris clair, comme les barres du train
   const rail = place(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, L - 0.4, 12), metal), 0, H + 0.12, 0.05, 0.004); rail.rotation.z = Math.PI / 2; back.add(rail)
   for (const x of [-L / 2 + 0.4, -L / 4, 0, L / 4, L / 2 - 0.4]) back.add(place(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 8), metal), x, H + 0.05, 0.05, 0.004))
   // les numéros des places : en haut du dossier, et sur le devant du socle
   const zBase = (BENCH.front + BENCH.back) / 2 - 0.06 + (D - 0.12) / 2
   SEATS.forEach((x, i) => {
-    const tex = numberTex(31 + i, [PAL.bordeaux, PAL.moutarde, PAL.olive, PAL.rouille][i % 4])
+    const tex = numberTex(31 + i, '#a39b92')
     const tag = place(new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.146), K.ink('#ffffff', { map: tex, rough: 1 })), x - mid, H - 0.16, 0.105, 0.003); back.add(tag)
     g.add(place(new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.112), K.ink('#ffffff', { map: tex, rough: 1 })), x, 0.36, zBase + 0.004, 0.003))
   })
@@ -630,32 +674,14 @@ function drape(s, drop, rb) {
 export function buildPerson() {
   // ses affaires à elle (son ouvrage, sa pelote, son crochet) sont en couleurs dès le départ, comme la déco
   const K = kit({ cro: 1, tint: 1, inked: true }), g = new THREE.Group()
-  const ink = new THREE.MeshBasicMaterial({ color: '#231b1d' }), R = 0.022 // le trait : toujours à l'encre, comme un dessin au stylo
   const bench = buildBench(); g.add(bench)
-  // le corps : un trait, une tête ronde
+  // le corps : un des mannequins de sa référence (« La promenade des persos »), sans vêtements
   const body = new THREE.Group(); g.add(body)
-  const torso = limb(R, ink); setLimb(torso, V(0, 0.82, -0.02), V(0, 1.98, 0.1)); body.add(torso)
-  const head = new THREE.Group(); head.position.set(0, 2.27, 0.15); body.add(head)
-  // la tête : un simple cercle (un disque blanc cerclé d'encre), toujours tourné vers nous, comme sur un dessin
-  const face = new THREE.Group(); head.add(face)
-  face.add(new THREE.Mesh(new THREE.CircleGeometry(0.26, 48), new THREE.MeshBasicMaterial({ color: '#ffffff' })))
-  const rim = new THREE.Mesh(new THREE.RingGeometry(0.252, 0.296, 64), ink); rim.position.z = 0.002; face.add(rim)
-  const qParent = new THREE.Quaternion()
-  // les jambes : la cuisse (de la hanche au genou), puis le genou qui pivote (le tibia, un petit pied) : il les balance
-  const legs = [-1, 1].map((s) => {
-    const hip = V(0, 0.82, -0.02), knee = V(s * 0.16, 0.86, 0.66)
-    const thigh = limb(R, ink); setLimb(thigh, hip, knee); body.add(thigh)
-    const k = new THREE.Group(); k.position.copy(knee); body.add(k)
-    const shin = limb(R, ink); setLimb(shin, V(0, 0, 0), V(0, -0.78, 0.03)); k.add(shin) // le pied effleure le sol
-    const foot = limb(R, ink); setLimb(foot, V(0, -0.78, 0.03), V(0, -0.8, 0.2)); k.add(foot)
-    return { k, s }
-  })
-  // les bras : de l'épaule au coude, puis à la main (recalculés à chaque image : les mains bougent)
-  const arms = [-1, 1].map((s) => {
-    const up = limb(R, ink), fore = limb(R, ink)
-    body.add(up, fore)
-    return { s, up, fore, hand: new THREE.Object3D(), sh: V(0, 1.86, 0.08), el: V(s * 0.3, 1.42, 0.3) }
-  })
+  const man = buildMannequin(body)
+  // les jambes : le genou qui pivote (il les balance) ; le pied effleure le sol
+  const FOOT = V(0, -0.78, 0.03), TOE = V(0, -0.8, 0.2)
+  const legs = [-1, 1].map((s) => { const k = new THREE.Object3D(); k.position.set(s * 0.16, 0.86, 0.66); body.add(k); return { k, s } })
+  const arms = [-1, 1].map((s) => ({ s, el: V(s * 0.3, 1.42, 0.3) }))
   // l'ouvrage (un granny square en cours), tenu dans les mains, qui retombe sur ses cuisses, et le crochet
   const work = new THREE.Group(); body.add(work)
   const sq = place(new THREE.Mesh(softSquare(0.25, 0.03, drape(0.25, 0.1, 0.07)), K.ink('#ffffff', { map: grannyTex(GRANNY_PALETTES[0], 8), rough: 1 })), 0, 0, 0, 0.008)
@@ -672,7 +698,7 @@ export function buildPerson() {
   const state = { kick: 0 }
   // ses vêtements : son pull en granny squares (soleil et lune), un pantalon en velours caramel, des chaussures bordeaux
   const clothes = dress(K, body, { top: 'granny', build: 1.0, fit: 'wide', pants: '#9a6a45', shoes: PAL.bordeaux })
-  const J = { hip: V(0, 0.82, -0.02), neck: V(0, 1.98, 0.1) }
+  const J = { hip: V(0, 0.82, -0.02), neck: V(0, 1.98, 0.1), head: V(0, 2.32, 0.15) }
   const fromBall = new THREE.CatmullRomCurve3([ballAt.clone().add(V(0.05, BR * 0.7, 0.03)), V(-0.55, BENCH.seat + 0.03, 0.25), V(-0.32, 0.96, 0.5), WORK.clone().add(LEFT)])
   const strand = new THREE.Mesh(new THREE.TubeGeometry(fromBall, 40, 0.011, 5), K.ink(PASTEL.ecru, { rough: 1 })); g.add(strand)
   function update(t, camera) {
@@ -682,24 +708,20 @@ export function buildPerson() {
     work.position.copy(wc); work.rotation.set(Math.sin(t * 0.7) * 0.02, Math.sin(t * 0.5) * 0.03, 0)
     for (const a of arms) {
       const hand = a.s > 0 ? wc.clone().add(V(0.17, 0.04, 0.04)).add(loop) : wc.clone().add(LEFT)
-      const sh = clothes.shoulderOf(J, a.s)
-      setLimb(a.up, sh, a.el); setLimb(a.fore, a.el, hand)
       J['elb' + a.s] = a.el; J['hand' + a.s] = hand
       if (a.s > 0) { hook.position.copy(hand); hook.rotation.set(-0.9 + Math.sin(w) * 0.25, 0, 0.9 + Math.cos(w) * 0.15) }
     }
-    head.rotation.z = Math.sin(t * 0.6) * 0.05
+    J.head.x = Math.sin(t * 0.6) * 0.03
     body.rotation.x = Math.sin(t * 1.1) * 0.012
     // les jambes se balancent, chacune à son tour ; le coup de pied lance la jambe gauche vers l'avant
     for (const l of legs) {
       const sw = Math.sin(t * 3.1 + (l.s > 0 ? 0 : Math.PI)), swing = sw < 0 ? sw * 0.4 : sw * 0.14 // vers l'arrière, peu : le pouf est là
       l.k.rotation.x = l.s < 0 ? swing * (1 - state.kick) - (state.kickA ?? 1.25) * state.kick : swing // le coup de pied : la jambe côté sac
       J['knee' + l.s] = l.k.position
-      J['foot' + l.s] = V(0, -0.78, 0.03).applyEuler(l.k.rotation).add(l.k.position)
-      J['toe' + l.s] = V(0, -0.8, 0.2).applyEuler(l.k.rotation).add(l.k.position)
+      J['foot' + l.s] = FOOT.clone().applyEuler(l.k.rotation).add(l.k.position)
+      J['toe' + l.s] = TOE.clone().applyEuler(l.k.rotation).add(l.k.position)
     }
-    clothes.update(J)
-    // la tête-cercle se tourne vers la caméra
-    if (camera) { head.getWorldQuaternion(qParent); face.quaternion.copy(qParent.invert().multiply(camera.quaternion)) }
+    man.pose(J, V(0, 0, 1), clothes.shoulderOf); clothes.update(J)
   }
   update(0)
   // pas d'ombre du bonhomme : à sa taille, elle dessinait au sol une grande forme grise qui brouillait la scène

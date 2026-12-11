@@ -8,6 +8,7 @@ import { bakeStitches } from './look.js'
 import { buildLogo, buildBag, buildHook, buildCatalogue, CAT_SPREADS, buildScrapbook, buildPhone, buildPelote, buildThread, buildPerson, BENCH, hitBox, V } from './objects.js'
 import { WIN, tickSun } from './train.js'
 import { buildTrainLife } from './decor.js'
+import { buildRame } from './rame.js'
 import { createPhoneApps } from './phone-apps.js'
 import { CHAPTERS, TIMELINE } from './content.js'
 import { TAU, seeded } from './draw.js'
@@ -41,8 +42,8 @@ scene.add(sun)
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.13, depthWrite: false }))
 floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
 scene.add(floor)
-// le sol du train : un beige uni (sans lumière ni texture), sous les ombres douces ; il apparaît avec le sol des ombres
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: '#e8dcc6', transparent: true, opacity: 0, depthWrite: false }))
+// le sol du train : un beige-gris uni (style clay de sa référence) (sans lumière ni texture), sous les ombres douces ; il apparaît avec le sol des ombres
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: '#d4bc9c', transparent: true, opacity: 0, depthWrite: false }))
 ground.rotation.x = -Math.PI / 2; ground.position.y = -0.002; ground.renderOrder = -1
 scene.add(ground)
 // les taches de soleil des fenêtres, sur le sol
@@ -162,10 +163,10 @@ const THREAD = [[-3.55, -0.05], [-3.75, 0.45], [-4.35, 0.7], [-4.8, 1.2], [-4.45
   [1.0, -1.0], [1.2, -1.75], [2.0, -1.88], [2.45, -1.2], [2.55, -0.2], [2.85, 0.35], [3.04, 0.5, 0.05], [3.12, 0.52, 0.12], [3.24, 0.54, 0.3]]
 
 const items = [] // { holder, model, kit, lift, done }
-let logo, bag, thread, phone, phoneApps, pelote, person, life
+let logo, bag, thread, phone, phoneApps, pelote, person, life, rame
 // la personne qui crochète, assise au fond à gauche sur la banquette du train, de face, dos à la fenêtre ;
 // son sac est posé à ses pieds. Elle est à la taille de ses affaires (PERSON_S), donc grande : sa tête sort de l'image.
-const PERSON = { x: -5.0, z: -3.4, ry: 0 }, PERSON_S = 2.0, BAG_S = 0.6, BAG_AT = 2.4, BAG_SIDE = -0.6, BAG_TIP = 1.52, HOOK_S = 0.5
+const PERSON = { x: -5.0, z: -3.4, ry: 0 }, PERSON_S = 2.0, BAG_S = 0.6, BAG_AT = 2.9, BAG_SIDE = -0.75, BAG_TIP = 1.52, HOOK_S = 0.5
 WIN.uWinZ.value = PERSON.z + (BENCH.back - 0.12) * PERSON_S
 // le coup de pied : le bout du pied vient juste toucher l'arrière du sac (sans passer au travers).
 // Repère de la personne : genou à z 0,66, tibia de 0,78, pied de 0,17 ; le sac debout fait ~0,22 d'épaisseur de chaque côté.
@@ -215,6 +216,7 @@ async function build() {
   person = buildPerson(); bakeStitches(person); person.userData.state.kickA = KICK_A; person.position.set(PERSON.x, 0, PERSON.z); person.rotation.y = PERSON.ry; person.scale.setScalar(PERSON_S); person.visible = false; scene.add(person)
   // la vie du train : les barres, la paroi et ses panneaux, les autres passagers (decor.js)
   life = buildTrainLife({ P: PERSON, S: PERSON_S }); bakeStitches(life.group); life.group.visible = false; scene.add(life.group)
+  rame = buildRame({ P: PERSON, S: PERSON_S }); rame.group.visible = false; scene.add(rame.group)
   bag = buildBag(); bakeStitches(bag); bag.scale.setScalar(BAG_S); bag.visible = false; scene.add(bag)
   bag.userData.body.scale.z = 0.7; bagTip(BAG_TIP)
   const m = bagMouth()
@@ -253,12 +255,11 @@ async function openBag() {
   tween(1000, (e) => { logo.position.y = lp0.y + e * 7 }, easeIn).then(() => { logo.visible = false })
   // 1. on découvre la personne qui crochète, son sac posé à ses pieds (le fil de son ouvrage y descend)
   const { body, sway: soft } = bag.userData
-  body.scale.z = 1.3; bagTip(0); bag.visible = true; person.visible = true; life.group.visible = true
+  body.scale.z = 1.3; bagTip(0); bag.visible = true; person.visible = true; life.group.visible = true; rame.group.visible = true
   person.scale.setScalar(0.01); bag.scale.setScalar(0.01)
   fly(poses.person(), 1500)
   await wait(500); if (skipped) return
   tween(700, (e) => { person.scale.setScalar(Math.max(0.01, e * PERSON_S)); bag.scale.setScalar(Math.max(0.01, e * BAG_S)) }, easeBack)
-  tween(1800, (e) => { WIN.uWinOn.value = e }) // le soleil entre par les fenêtres du train
   tween(900, (e) => { ground.material.opacity = e }) // le sol beige du train (le logo, lui, reste sur blanc)
   await wait(2600); if (skipped) return
   await spill(); if (skipped) return
@@ -402,8 +403,7 @@ function skipIntro() {
   floor.material.opacity = 0.13; ground.material.opacity = 1
   logo.visible = false
   bag.visible = true; bag.scale.setScalar(BAG_S); bag.userData.body.scale.z = 0.7; bag.userData.sway.value = 0; bagTip(BAG_TIP)
-  person.visible = true; person.scale.setScalar(PERSON_S); person.userData.state.kick = 0; life.group.visible = true
-  WIN.uWinOn.value = 1
+  person.visible = true; person.scale.setScalar(PERSON_S); person.userData.state.kick = 0; life.group.visible = true; rame.group.visible = true
   items.forEach((o, i) => {
     const L = LAYOUT[i]
     o.holder.visible = true; o.holder.position.set(L.x, 0, L.z); o.holder.rotation.set(0, L.ry, 0); o.holder.scale.setScalar(1)
@@ -662,6 +662,7 @@ function loop(now) {
   trainT += dt * (life ? life.speed : 1)
   tickSun(trainT)
   if (life?.group.visible) life.update(t, dt, camera)
+  if (rame?.group.visible) rame.update(t, dt, life ? life.speed : 1, camera)
   // l'objet suivant (et l'objet survolé) se soulève un tout petit peu, pour inviter à le ramasser
   if (state === 'explore') {
     const n = nextIndex()
