@@ -307,7 +307,7 @@ export function dress(K, parent, outfit) {
     const sh = mat('sh' + o.shoes, () => K.ink(o.shoes, { rough: 0.6 }))
     const mt = mat('mitts', () => K.ink('#ffffff', { map: mittTex(), rough: 1 }))
     for (const s of SIDES) {
-      parts.legs[s] = { leg: add(garment((t) => lp(t) * sk, pa, 0.02, hull(o.pants))), shoe: add(cloth(0.05, sh, 0.02, hull(o.shoes, 0.7))) }
+      parts.legs[s] = { leg: add(garment((t) => lp(t) * sk, pa, 0.02, hull(o.pants))), shoe: add(cloth(lp(1) * sk * 0.97, pa, 0.02, hull(o.pants))) } // (pas de pieds : la jambe finit en bout arrondi)
       parts.arms[s] = { sleeve: add(garment((t) => sp(t) * sk, sl, 0.02, hull(MAIN[o.top]))) }
       parts.mitts[s] = o.mitts ? add(cloth(0.064, mt, 0.02, hull('#7a4a32'))) : null
     }
@@ -324,8 +324,8 @@ export function dress(K, parent, outfit) {
     for (const s of SIDES) {
       const L = parts.legs[s]
       a.copy(J.hip).addScaledVector(side, s * (0.06 + bodyW * 0.12))
-      setGarment(L.leg, a, J['knee' + s], b.copy(J['knee' + s]).lerp(J['foot' + s], 0.96), fwd)
-      setCloth(L.shoe, J['foot' + s], J['toe' + s])
+      setGarment(L.leg, a, J['knee' + s], J['foot' + s], fwd)
+      setCloth(L.shoe, b.copy(J['knee' + s]).lerp(J['foot' + s], 0.9), J['foot' + s])
       const A = parts.arms[s], sh = shoulderOf(J, s, fwd)
       setGarment(A.sleeve, sh, J['elb' + s], b.copy(J['elb' + s]).lerp(J['hand' + s], 0.84), fwd)
       if (parts.mitts[s]) setCloth(parts.mitts[s], b.copy(J['elb' + s]).lerp(J['hand' + s], 0.72), J['hand' + s])

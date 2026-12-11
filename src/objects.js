@@ -115,7 +115,7 @@ function flipWinding(geo) {
 // Repris tel quel de son code : la forme molle (corps), les plis, le motif (une feuille d'automne par carré, érable et
 // feuille ovale en alternance), les mailles en V, le col en côtes, les deux anses en arche, le champignon accroché.
 // Unités de son dessin (y vers le bas, sol à y = 330) ; BS = taille d'une de ses unités dans la scène.
-const BS = 0.0043
+const BS = 0.0068
 const PLIS = [[2.2, .3, .22, .07, -.16], [1.9, .43, .2, .08, .13], [1.2, .55, -.18, .06, -.17], [1, .67, -.15, .09, .14],
   [1.8, .78, .05, .05, -.12], [1.5, .88, 0, .08, .13], [.4, .35, .25, .07, -.14], [2.9, .7, -.2, .1, .15], [4.3, .5, .2, .09, -.15], [5.2, .7, -.15, .09, .13]]
 function corps(a, v, r = 1) { // a = angle, v = 0 (haut) à 1 (sol)
@@ -679,7 +679,7 @@ export function buildPerson() {
   const body = new THREE.Group(); g.add(body)
   const man = buildMannequin(body)
   // les jambes : le genou qui pivote (il les balance) ; le pied effleure le sol
-  const FOOT = V(0, -0.78, 0.03), TOE = V(0, -0.8, 0.2)
+  const FOOT = V(0, -0.74, 0.03), TOE = V(0, -0.76, 0.2)
   const legs = [-1, 1].map((s) => { const k = new THREE.Object3D(); k.position.set(s * 0.16, 0.86, 0.66); body.add(k); return { k, s } })
   const arms = [-1, 1].map((s) => ({ s, el: V(s * 0.3, 1.42, 0.3) }))
   // l'ouvrage (un granny square en cours), tenu dans les mains, qui retombe sur ses cuisses, et le crochet

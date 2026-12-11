@@ -166,7 +166,7 @@ const items = [] // { holder, model, kit, lift, done }
 let logo, bag, thread, phone, phoneApps, pelote, person, life, rame
 // la personne qui crochète, assise au fond à gauche sur la banquette du train, de face, dos à la fenêtre ;
 // son sac est posé à ses pieds. Elle est à la taille de ses affaires (PERSON_S), donc grande : sa tête sort de l'image.
-const PERSON = { x: -5.0, z: -3.4, ry: 0 }, PERSON_S = 2.0, BAG_S = 0.6, BAG_AT = 2.9, BAG_SIDE = -0.75, BAG_TIP = 1.52, HOOK_S = 0.5
+const PERSON = { x: -5.0, z: -3.4, ry: 0 }, PERSON_S = 2.0, BAG_S = 0.6, BAG_AT = 3.4, BAG_SIDE = -0.95, BAG_TIP = 1.52, HOOK_S = 0.5
 WIN.uWinZ.value = PERSON.z + (BENCH.back - 0.12) * PERSON_S
 // le coup de pied : le bout du pied vient juste toucher l'arrière du sac (sans passer au travers).
 // Repère de la personne : genou à z 0,66, tibia de 0,78, pied de 0,17 ; le sac debout fait ~0,22 d'épaisseur de chaque côté.

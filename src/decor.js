@@ -8,7 +8,9 @@
 // Repère : le monde de main.js (le sol en y = 0) ; les passagers sont construits à l'échelle 1, puis agrandis (S).
 import * as THREE from 'three'
 import { kit, place } from './look.js'
-import { PAL, TAU, POLE_COLS, canvasTex, rr, seeded, granny, stitches } from './draw.js'
+import { PAL, TAU, POLE_COLS, canvasTex, rr, seeded, granny, stitches, woolTex, repeat } from './draw.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { HEAD_R } from './mannequin.js'
 import { limb, setLimb, BENCH } from './objects.js'
 import { buildMannequin } from './mannequin.js'
 import { dress } from './clothes.js'
@@ -127,15 +129,65 @@ const ACC = {
   }),
 }
 
+
+// ------------------------------------------------------------------ les accessoires, en volume (d'après ses références 3D :
+// un tote en corde tressée, un sac à dos crocheté, un bonnet à oreilles de chat, un petit chat amigurumi tricoté)
+const woolM = (K, col, rep = 2) => K.ink('#ffffff', { map: repeat(woolTex(col, 7, 256), rep, rep), rough: 1 })
+// le tote : son origine est le haut des anses (dans la main)
+export function tote3D(K, cols) {
+  const g = new THREE.Group()
+  const tex = canvasTex(256, 256, (c, w) => {
+    c.fillStyle = cols[0]; c.fillRect(0, 0, w, w); const r = seeded(3)
+    for (let i = 0; i < 300; i++) { c.fillStyle = cols[1 + (i % (cols.length - 1))]; c.fillRect(r() * w, r() * w, 8, 5) }
+    stitches(c, w, w, { cols: 18, rows: 18, a: 0.28, dark: 0.16 })
+  })
+  const bodyM = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.16, 0.44, 24), K.ink('#ffffff', { map: tex, rough: 1 }))
+  bodyM.scale.z = 0.38; g.add(place(bodyM, 0, -0.18 - 0.22, 0, 0.01))
+  const hm = woolM(K, cols[0], 4)
+  for (const d of [-1, 1]) g.add(place(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.017, 6, 24, Math.PI), hm), 0, -0.18, d * 0.045, 0.008))
+  return g
+}
+// le sac à dos : posé au sol (origine en bas)
+export function backpack3D(K, cols) {
+  const g = new THREE.Group()
+  g.add(place(new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.52, 0.24, 3, 0.08), woolM(K, cols[0])), 0, 0.26, 0, 0.01))
+  g.add(place(new THREE.Mesh(new RoundedBoxGeometry(0.44, 0.2, 0.27, 3, 0.07), woolM(K, cols[1])), 0, 0.46, 0.01, 0.01))
+  g.add(place(new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.16, 0.06, 2, 0.03), woolM(K, cols[2])), 0, 0.17, 0.13, 0.008))
+  return g
+}
+// le bonnet à oreilles de chat : son origine est le centre de la tête
+export function catBeanie3D(K, col, R) {
+  const g = new THREE.Group(), m = woolM(K, col, 3)
+  g.add(place(new THREE.Mesh(new THREE.SphereGeometry(R * 1.07, 28, 14, 0, TAU, 0, Math.PI / 2), m), 0, 0.02, 0, 0.01))
+  g.add(place(new THREE.Mesh(new THREE.CylinderGeometry(R * 1.1, R * 1.1, R * 0.32, 28, 1, true), m), 0, 0.02, 0, 0.01)) // le revers
+  for (const s of [-1, 1]) { const e = place(new THREE.Mesh(new THREE.ConeGeometry(R * 0.26, R * 0.45, 4), m), s * R * 0.7, R * 0.82, 0, 0.01); e.rotation.z = -s * 0.55; g.add(e) }
+  return g
+}
+// le petit chat amigurumi, tricoté en blanc : posé (origine en bas), il regarde vers +z
+export function cat3D(K) {
+  const g = new THREE.Group(), m = woolM(K, '#f4efe6', 3)
+  const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1) => { const b = place(new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), m), x, y, z, 0.008); b.scale.set(sx, sy, sz); g.add(b); return b }
+  ball(0.16, 0, 0.16, 0, 1, 1.05, 0.95) // le corps
+  ball(0.15, 0, 0.42, 0.03) // la tête
+  for (const s of [-1, 1]) {
+    const e = place(new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.1, 4), m), s * 0.09, 0.56, 0.02, 0.008); e.rotation.z = -s * 0.4; g.add(e)
+    ball(0.028, s * 0.06, 0.44, 0.165) // les yeux (des boules, comme sa référence)
+    ball(0.05, s * 0.07, 0.04, 0.12, 1, 0.8, 1.2) // les pattes
+  }
+  ball(0.022, 0, 0.4, 0.18) // le museau
+  const tail = place(new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 8, 16, Math.PI * 1.1), m), 0.12, 0.16, -0.12, 0.008); tail.rotation.y = 1.2; g.add(tail)
+  return g
+}
+
 // ------------------------------------------------------------------ les tenues des passagers
 // (chacun a quelques affaires crochetées ; on les fait tourner à chaque arrêt)
 // top : le pull (clothes.js) ; pants, shoes : des couleurs ; hat, scarf, hand (le sac tenu), side (le sac posé) : des images
 export const OUTFITS = [
   // chacun son gabarit (build : plus ou moins large) et sa coupe de pantalon (fit)
   { top: 'apple', build: 1.12, fit: 'wide', pants: '#56708f', shoes: PAL.bordeaux, hat: ['beanie', [PAL.moutarde, PAL.bordeaux]], hand: ['tote', [PAL.bordeaux, PAL.rouille, PAL.orange, PAL.moutarde]] },
-  { top: 'peach', build: 0.88, fit: 'flare', pants: '#efe2cf', shoes: PAL.rouille, hat: ['newsboy', ['#7c8a3c', '#5b4a22']], mitts: true },
+  { top: 'peach', build: 0.88, fit: 'flare', pants: '#efe2cf', shoes: PAL.rouille, hat: ['newsboy', ['#7c8a3c', '#5b4a22']], cap: '#9c8580', mitts: true },
   { top: 'vest', build: 0.95, fit: 'slim', pants: '#4b3a33', shoes: '#3a3230', hat: ['apple', []], scarf: ['ruffle', ['#b8283a', '#f6eedd']], side: ['backpack', [PAL.rouille, PAL.moutarde, PAL.olive, PAL.creme]] },
-  { top: 'granny', build: 1.25, fit: 'straight', pants: '#6b7a3e', shoes: '#5a3420', hat: ['bucket', [PAL.olive, PAL.creme, PAL.rose, PAL.moutarde]], hand: ['tote', [PAL.olive, PAL.creme, PAL.rose, PAL.moutarde]] },
+  { top: 'granny', build: 1.25, fit: 'straight', pants: '#6b7a3e', shoes: '#5a3420', hat: ['bucket', [PAL.olive, PAL.creme, PAL.rose, PAL.moutarde]], cap: PAL.moutarde, hand: ['tote', ['#e6c9ae', '#f2bfc8', '#9fbf7c', '#fff5ea']] },
   { top: 'apple', build: 0.85, fit: 'slim', pants: '#3e3a45', shoes: PAL.orange, hat: ['newsboy', ['#6b4a35', '#3a2620']], scarf: ['scarf', [PAL.moutarde, PAL.prune]], mitts: true },
 ]
 
@@ -148,7 +200,7 @@ function seatedPose(t, doze) {
   j.head = V(0, 2.32, 0.12).add(doze ? V(0.08, -0.05, 0.02) : V(0, Math.sin(t * 0.8) * 0.01, 0))
   for (const s of SIDES) {
     // les pieds devant la banquette (pas dedans) ; les mains posées AU-DESSUS des cuisses
-    j['knee' + s] = V(s * 0.14, 0.86, 0.62); j['foot' + s] = V(s * 0.16, 0.06, 0.6); j['toe' + s] = V(s * 0.17, 0.05, 0.76)
+    j['knee' + s] = V(s * 0.14, 0.86, 0.62); j['foot' + s] = V(s * 0.16, 0.13, 0.6); j['toe' + s] = V(s * 0.17, 0.12, 0.76)
     j['elb' + s] = V(s * 0.29, 1.45, 0.24); j['hand' + s] = V(s * 0.12, 1.2, 0.48)
   }
   return j
@@ -158,7 +210,7 @@ function standPose(t, hold) {
   const j = { hip: V(sway, 1.62, 0), neck: V(sway * 1.6, 2.78, 0.04) }
   j.head = j.neck.clone().add(V(0, 0.34, 0.06))
   for (const s of SIDES) {
-    j['knee' + s] = V(s * 0.11, 0.83, 0.05); j['foot' + s] = V(s * 0.14, 0.04, 0.02); j['toe' + s] = V(s * 0.15, 0.03, 0.19)
+    j['knee' + s] = V(s * 0.11, 0.83, 0.05); j['foot' + s] = V(s * 0.14, 0.11, 0.02); j['toe' + s] = V(s * 0.15, 0.1, 0.19)
     j['elb' + s] = V(s * 0.26, 2.2, 0.04); j['hand' + s] = V(s * 0.24, 1.66, 0.1)
   }
   // une main tient la barre, au-dessus de la tête
@@ -166,7 +218,7 @@ function standPose(t, hold) {
   return j
 }
 function walkPose(t, ph) {
-  const j = { hip: V(0, 1.6 + Math.cos(ph * 2) * 0.025, 0), neck: V(0, 2.77, 0.07) }
+  const j = { hip: V(0, 1.68 + Math.cos(ph * 2) * 0.025, 0), neck: V(0, 2.85, 0.07) }
   j.head = j.neck.clone().add(V(0, 0.34, 0.07))
   for (const s of SIDES) {
     const p = ph + (s > 0 ? 0 : Math.PI), th = 0.42 * Math.sin(p), bend = Math.max(0, -Math.cos(p)) * 0.7
@@ -184,17 +236,18 @@ export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked
   const man = buildMannequin(body)
   const clothes = dress(K, body, OUTFITS[outfitIndex % OUTFITS.length])
   // le sac à la main, le sac posé à côté : des images toujours tournées vers nous (des affaires crochetées, en couleurs)
-  const sprite = (w, h) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ alphaTest: 0.5 })); s.scale.set(w, h, 1); body.add(s); return s }
-  const bag = sprite(0.5, 0.5), side = sprite(0.62, 0.62)
+  const bag = new THREE.Group(), side = new THREE.Group(), hat = new THREE.Group(); body.add(bag, side, hat)
   const st = { mode: 'sit', from: null, b: 1, dur: 0.8, origin: V(0, 0, 0), yaw: 0, hold: null, ph: 0, outfit: -1, doze: false }
-  const camLocal = V(0, 0, 0), tmp = V(0, 0, 0)
 
   function setOutfit(i) {
     const o = OUTFITS[i % OUTFITS.length]; st.outfit = i
     clothes.rebuild(o)
     const use = (m, tex) => { m.visible = !!tex; if (tex) { m.material.map = tex; m.material.needsUpdate = true } }
-    use(bag, o.hand && ACC[o.hand[0]](o.hand[1]))
-    use(side, o.side && ACC[o.side[0]](o.side[1])); st.hasSide = !!o.side
+    for (const grp of [bag, side, hat]) grp.clear()
+    if (o.hand) bag.add(tote3D(K, o.hand[1]))
+    if (o.side) side.add(backpack3D(K, o.side[1]))
+    if (o.cap) hat.add(catBeanie3D(K, o.cap, HEAD_R))
+    st.hasSide = !!o.side
   }
   function target(t) {
     if (st.mode === 'walk') return walkPose(t, st.ph)
@@ -227,16 +280,15 @@ export function buildPassenger(outfitIndex = 0, K = kit({ cro: 1, tint: 1, inked
     }
     man.pose(Jc, fwd, clothes.shoulderOf); clothes.update(Jc, fwd)
     // les images (les sacs) : un peu avancées vers la caméra, pour passer devant le corps
-    if (camera) {
-      g.updateMatrixWorld(true)
-      camLocal.copy(camera.position); body.worldToLocal(camLocal)
-      const toCam = (p, d) => p.clone().add(tmp.copy(camLocal).sub(p).normalize().multiplyScalar(d))
-      const hand = J.hold && st.hold.x > 0 ? J['hand-1'] : J['hand1']
-      bag.position.copy(toCam(hand.clone().add(V(0, st.mode === 'sit' || st.mode === 'doze' ? 0.02 : -0.2, 0)), 0.12))
-      // le sac à dos reste posé par terre, contre ses jambes : on ne le voit que quand il est assis
-      side.visible = st.hasSide && (st.mode === 'sit' || st.mode === 'doze') && st.b > 0.9
-      side.position.copy(toCam(V(-0.45, 0.31, 0.75), 0.05))
-    }
+    // le tote : tenu à la main (de côté, contre la jambe) ; assis, il est posé debout par terre, à côté de ses jambes
+    const seated = st.mode === 'sit' || st.mode === 'doze', rq = q
+    if (seated) bag.position.copy(V(0.5, 0.62, 0.7).applyQuaternion(rq).add(st.origin))
+    else { const hand = J.hold && st.hold.x > 0 ? Jc['hand-1'] : Jc['hand1']; bag.position.copy(hand).add(V(0.07, 0, 0).applyQuaternion(rq)) }
+    bag.rotation.y = st.yaw + Math.PI / 2
+    // le sac à dos reste posé par terre, contre ses jambes : on ne le voit que quand il est assis
+    side.visible = st.hasSide && seated && st.b > 0.9
+    side.position.copy(V(-0.5, 0, 0.72)); side.rotation.y = 0.3
+    hat.position.copy(J.head); hat.rotation.y = st.yaw
   }
   setOutfit(outfitIndex)
   update(0, 0, null)
@@ -325,6 +377,8 @@ export function buildTrainLife({ P, S }) {
   const seatB = mk(2, seatX(4.2), P.z, 'doze')
   // et un troisième, de l'autre côté de la personne (il reste jusqu'au bout du trajet)
   const seatC = mk(4, seatX(-2.3), P.z, 'doze')
+  // un petit chat amigurumi, posé sur la banquette entre la personne et son voisin
+  const cat = cat3D(K); cat.scale.setScalar(S); cat.position.set(seatX(1.25), BENCH.seat * S, P.z + 0.02 * S); cat.rotation.y = 0.35; group.add(cat)
   const holdAt = POLES[1]
   // debout à côté de la barre : sa main gauche la tient (le repère du passager est à l'échelle 1)
   const standBase = V(holdAt.x + 0.4, 0, holdAt.z + 0.3)
